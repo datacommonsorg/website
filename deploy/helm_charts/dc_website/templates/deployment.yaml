@@ -1,4 +1,6 @@
 
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "website.securityPolicy" "value" .Values.website.securityPolicy) }}
+{{- include "dc-website.validatePreSharedCerts" (dict "name" "ingress.certName" "value" .Values.ingress.certName) }}
 # Website App Kubernetes Deployment config. (https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 # This is to be extended by the dev/autopush/staging/prod overlay.
 # The deployment contains Flask web server container , gRPC mixer container and ESP container that transcodes grpc to JSON.
@@ -203,7 +205,11 @@ spec:
               port: 8080
 {{- end }}
 
+{{- if and .Values.agentic .Values.agentic.enabled }}
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "agentic.securityPolicy" "value" .Values.agentic.securityPolicy) }}
+{{- end }}
 {{- if and .Values.agentic .Values.agentic.enabled .Values.agentic.discover .Values.agentic.discover.enabled }}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) }}
 ---
 
 apiVersion: apps/v1
@@ -212,11 +218,11 @@ metadata:
   name: website-agentic-apps
   namespace: {{ .Values.namespace.name }}
 spec:
-  replicas: {{ .Values.agentic.replicas }}
+  replicas: {{ int64 .Values.agentic.replicas }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: {{ div .Values.agentic.replicas 4 | add 1 }}
+      maxSurge: {{ div (int64 .Values.agentic.replicas) 4 | add 1 }}
       maxUnavailable: 0
   selector:
     matchLabels:
@@ -301,6 +307,28 @@ spec:
               {{- else }}
               value: ""
               {{- end }}
+            {{- $sessionKey := .Values.agentic.recaptchaSessionSiteKey }}
+            {{- $checkboxKey := .Values.agentic.recaptchaCheckboxSiteKey }}
+            {{- include "dc-website.validateRecaptchaSiteKey" (dict "name" "agentic.recaptchaSessionSiteKey" "value" $sessionKey) }}
+            {{- include "dc-website.validateRecaptchaSiteKey" (dict "name" "agentic.recaptchaCheckboxSiteKey" "value" $checkboxKey) }}
+            {{- if and $sessionKey $checkboxKey (eq $sessionKey $checkboxKey) }}
+            {{- fail "Invalid agentic reCAPTCHA config: recaptchaSessionSiteKey and recaptchaCheckboxSiteKey must be distinct site key IDs" }}
+            {{- end }}
+            - name: RECAPTCHA_SESSION_SITE_KEY
+              value: {{ $sessionKey | default "" | quote }}
+            - name: RECAPTCHA_CHECKBOX_SITE_KEY
+              value: {{ $checkboxKey | default "" | quote }}
+            # Each replica enforces its own in-memory share of the environment-wide daily cap.
+            - name: DAILY_TOKEN_BUDGET_PER_INSTANCE
+              value: {{ include "dc-website.discoverDailyTokenBudgetPerInstance" . | quote }}
+            {{- with .Values.agentic.discover.webComponentUrl }}
+            - name: DC_WEB_COMPONENT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.agentic.discover.webComponentApiRoot }}
+            - name: DC_WEB_COMPONENT_API_ROOT
+              value: {{ . | quote }}
+            {{- end }}
           startupProbe:
             httpGet:
               path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/healthz

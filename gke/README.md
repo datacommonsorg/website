@@ -147,6 +147,26 @@ When agentic apps are enabled on an environment (`agentic.enabled: true`), you c
    - **Keep Discover UI online with chat disabled (no PR required):** Set `"chat": { "enabled": false, ... }` in `gs://<CONFIG_BUCKET>/agent-config.json` (validating with `python3 -m json.tool` first), upload to GCS, and restart `website-agentic-apps` across every regional cluster as shown above (ensure any ad-hoc `ENABLE_CHAT` env override has been cleared with `ENABLE_CHAT-`). Set `"enabled": true` and restart all clusters to restore chat.
    - **Remove the deployment and routes (via Helm in Git):** Set `agentic.discover.enabled: false` in `deploy/helm_charts/envs/<ENV>.yaml` to remove the `discover` container and `agentic.discover.basePath` Ingress paths, or set `agentic.enabled: false` to remove the `website-agentic-apps` Deployment, `website-agentic-service` Service, and agentic Ingress paths entirely.
 
+### Daily Gemini token budget
+
+When `agentic.enabled` and `agentic.discover.enabled` are `true`, the Helm chart requires both `agentic.discover.dailyTokenBudget` (environment-wide daily Gemini token cap) and `agentic.clusterCount` (matching the environment's cluster target count in `deploy/helm_charts/clouddeploy.yaml`, e.g., `1` for autopush/staging and `2` for multi-cluster prod). Each `discover` pod receives `DAILY_TOKEN_BUDGET_PER_INSTANCE = floor(dailyTokenBudget / (agentic.replicas * agentic.clusterCount))` and tracks an independent in-memory counter resetting at UTC midnight.
+
+- **Adjust or disable out-of-band (restarts pods and resets in-memory UTC-day counters to `0`):** Run against **every** regional cluster in the environment (overwritten by the next Cloud Deploy release unless also updated in `deploy/helm_charts/envs/<ENV>.yaml`):
+
+  ```bash
+  for REGION in <REGIONS>; do
+    gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+
+    # Raise or lower the per-pod cap (must be a positive integer)
+    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE=<TOKENS_PER_POD>
+
+    # Disable token-budget enforcement (do NOT set "=0", which fails startup validation)
+    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE-
+  done
+  ```
+
+- **Out-of-band scaling:** Manually increasing replicas (`kubectl scale`) or adding a cluster does **not** recalculate `DAILY_TOKEN_BUDGET_PER_INSTANCE` on running pods, which temporarily multiplies the effective environment cap until `agentic.replicas` / `agentic.clusterCount` are updated in `deploy/helm_charts/envs/<ENV>.yaml` and redeployed.
+
 ### Cloud Armor reCAPTCHA Enterprise WAF keys
 
 `./setup_agentic.sh <ENV>` automatically invokes `./setup_recaptcha.sh <ENV>` to provision Cloud Armor reCAPTCHA Enterprise WAF keys; you can also run `./setup_recaptcha.sh <ENV>` standalone to inspect, validate, or re-run WAF key setup without touching IAM, Secret Manager, Model Armor, or GCS.
@@ -183,20 +203,30 @@ If new cluster is needed to scale, then run:
 ../scripts/deploy_gke_helm.sh -e <ENV> -l <REGION>
 ```
 
+If the environment uses Multi-Cluster Ingress, also run `./update_config_cluster.sh` against the Fleet **config cluster** region (`<CONFIG_REGION>`, for example `us-central1`; see [Update cluster config](#update-cluster-config) below) so the new Fleet member cluster receives the `BackendConfig` resources (if IAP is enabled, create `iap-secret` in the new cluster's `website` namespace first; see [docs/iap.md](../docs/iap.md)):
+
+```bash
+./update_config_cluster.sh -e <ENV> -l <CONFIG_REGION>
+```
+
 If the instance uses Redis as memcache, then should follow this [instruction](../docs/redis.md)
 to create a new Redis instance.
 
-where `<ENV>` refers to the name of the instance and `<REGION>` is the region of the cluster.
+where `<ENV>` refers to the name of the instance, `<REGION>` is the region of the new cluster, and `<CONFIG_REGION>` is the region of the Fleet config cluster.
 
 ## Update cluster config
 
-If multi-cluster ingress and service needs to be updated, then for each region that needs to be updated, run the following command. Pass `-n` only if the environment runs the Node.js server.
+If multi-cluster ingress, multi-cluster services, or their `BackendConfig` resources need to be updated, run the following command against the Fleet **config cluster** region (for example, `us-central1`). In multi-region environments (such as `prod`), the script automatically discovers all other `READY` Fleet member clusters matching `cluster_prefix` (for example, `website-us-west1`), runs all live `BackendConfig` guards and `--dry-run` diffs across every cluster, and applies `backendconfig.yaml` to non-config member clusters **before** applying `MultiClusterIngress`, `MultiClusterService`, and `BackendConfig` to the Fleet config cluster. Pass `-n` only if the environment runs the Node.js server, and pass `-d` / `--dry-run` to run all validations and live guards and preview changes with `kubectl diff` without applying. By default, the script fails fast if the resolved static IP or `ingress.certName` (`pre-shared-certs`) differs from live `website-mci`; pass `-f` only when intentionally rotating the ingress static IP, or `--force-cert-change` only when intentionally updating TLS certificates.
 
 ```bash
 ./update_config_cluster.sh -e <ENV> -l <REGION>
 ```
 
 where `<ENV>` refers to the name of the instance and `<REGION>` is the region of the cluster.
+
+> **IAP note:** `update_config_cluster.sh` reads `website.iap.enabled` and `agentic.iap.enabled` independently from `deploy/helm_charts/envs/<ENV>.yaml` (sharing `iap-secret` so `/labs/discover` and main website requests share one IAP session cookie). Before applying, it validates `iap-secret` and refuses to strip `spec.iap.enabled: true` or downgrade custom `oauthclientCredentials` to Google-managed OAuth on live `BackendConfig`s; after applying, it warns if `website-mcs` and `website-agentic-mcs` have mismatched IAP settings in GCE. See [docs/iap.md](../docs/iap.md) for details.
+
+> **Cloud Armor & SSL cert note:** `update_config_cluster.sh` also honors `website.securityPolicy`, `agentic.securityPolicy`, and `ingress.certName` (single cert or comma-separated list for `pre-shared-certs`) from `deploy/helm_charts/envs/<ENV>.yaml` to stay in sync with `single_cluster.yaml`. Before applying, it verifies each configured global `CLOUD_ARMOR` policy and global SSL certificate exists in GCP and fails fast if applying would strip a live `BackendConfig` `spec.securityPolicy.name` or change live `website-mci` `pre-shared-certs` (unless `--force-cert-change` is set).
 
 ## Add a cron testing job
 
