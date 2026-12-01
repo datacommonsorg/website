@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11, <3.13"
 
 [[package]]
@@ -433,14 +433,6 @@ wheels = [
 ]
 
 [[package]]
-name = "data-gemma"
-version = "0.0.1"
-source = { git = "https://github.com/datacommonsorg/llm-tools.git#910626c119181e5096efb9f3090d7ae9f4310c22" }
-dependencies = [
-    { name = "requests" },
-]
-
-[[package]]
 name = "datacommons-website-server"
 version = "0.1.0"
 source = { virtual = "." }
@@ -449,7 +441,6 @@ dependencies = [
     { name = "authlib" },
     { name = "beautifulsoup4" },
     { name = "cachecontrol" },
-    { name = "data-gemma" },
     { name = "deepdiff" },
     { name = "fastapi" },
     { name = "flask", extra = ["async"] },
@@ -517,7 +508,6 @@ requires-dist = [
     { name = "authlib", specifier = "==1.9.8" },
     { name = "beautifulsoup4", specifier = "==4.12.2" },
     { name = "cachecontrol", specifier = "==0.12.11" },
-    { name = "data-gemma", git = "https://github.com/datacommonsorg/llm-tools.git" },
     { name = "deepdiff", specifier = "==8.6.2" },
     { name = "fastapi", specifier = "==0.135.3" },
     { name = "flask", extras = ["async"], specifier = "==2.3.3" },

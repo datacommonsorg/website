@@ -29,8 +29,6 @@ website:
     enabled: true
   replicas: 15
   nodePool: "default-pool"
-  dataGemma:
-    enabled: true
   redis:
     enabled: true
     configFile: |
