@@ -43,9 +43,142 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
+Validate an optional Cloud Armor security policy name (RFC 1035 lowercase label, 1-63 chars).
+Expects a dict with "name" (values path for error messages) and "value".
+Shared so staging/prod (ingress.enabled: false) are validated alongside single-cluster charts.
+*/}}
+{{- define "dc-website.validateSecurityPolicy" -}}
+{{- $policy := .value -}}
+{{- if $policy -}}
+  {{- $err := printf "Invalid %s %v: must be a Cloud Armor policy name (RFC 1035 lowercase label, 1-63 chars, no '/')" .name $policy -}}
+  {{- if not (kindIs "string" $policy) -}}
+    {{- fail $err -}}
+  {{- else if not (regexMatch "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$" $policy) -}}
+    {{- fail $err -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate an optional GCP SSL certificate name or comma-separated list of certificate names
+(each entry an RFC 1035 lowercase label, 1-63 chars, no empty entries or duplicates).
+Expects a dict with "name" (values path for error messages) and "value".
+*/}}
+{{- define "dc-website.validatePreSharedCerts" -}}
+{{- $certs := .value -}}
+{{- if $certs -}}
+  {{- $err := printf "Invalid %s %v: must be a comma-separated list of GCP SSL certificate names (RFC 1035 lowercase labels, 1-63 chars, no '/', no empty or duplicate entries)" .name $certs -}}
+  {{- if not (kindIs "string" $certs) -}}
+    {{- fail $err -}}
+  {{- end -}}
+  {{- $seen := dict -}}
+  {{- range (splitList "," $certs) -}}
+    {{- $cert := trim . -}}
+    {{- if or (not $cert) (not (regexMatch "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$" $cert)) (hasKey $seen $cert) -}}
+      {{- fail $err -}}
+    {{- end -}}
+    {{- $_ := set $seen $cert true -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate an optional reCAPTCHA Enterprise site key ID (characters [A-Za-z0-9_-]+).
+Expects a dict with "name" (values path for error messages) and "value".
+*/}}
+{{- define "dc-website.validateRecaptchaSiteKey" -}}
+{{- $key := .value -}}
+{{- if $key -}}
+  {{- $err := printf "Invalid %s %v: must be a site key ID matching [A-Za-z0-9_-]+" .name $key -}}
+  {{- if not (kindIs "string" $key) -}}
+    {{- fail $err -}}
+  {{- else if not (regexMatch "^[A-Za-z0-9_-]+$" $key) -}}
+    {{- fail $err -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Selector labels
 */}}
 {{- define "dc-website.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "dc-website.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/*
+Pod-level securityContext fields.
+*/}}
+{{- define "dc-website.podSecurityContext" -}}
+securityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+{{- end }}
+
+{{/*
+Container-level securityContext fields. Expects a dict with "uid" and "gid".
+*/}}
+{{- define "dc-website.containerSecurityContext" -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: {{ .uid }}
+  runAsGroup: {{ .gid }}
+  capabilities:
+    drop:
+      - ALL
+{{- end }}
+
+{{/*
+Validate that a required numeric Helm value is an unquoted positive integer.
+Expects a dict with "name" (values path for error messages) and "value".
+*/}}
+{{- define "dc-website.validatePositiveInt" -}}
+{{- $raw := .value -}}
+{{- if kindIs "invalid" $raw -}}
+  {{- fail (printf "Missing: %s" .name) -}}
+{{- end -}}
+{{- if not (or (kindIs "int" $raw) (kindIs "int64" $raw) (kindIs "float64" $raw)) -}}
+  {{- fail (printf "Invalid %s %#v: must be an unquoted positive integer" .name $raw) -}}
+{{- end -}}
+{{- if kindIs "float64" $raw -}}
+  {{- if not (and (gt $raw -9223372036854775808.0) (lt $raw 9223372036854775808.0)) -}}
+    {{- fail (printf "Invalid %s %v: must be a positive integer" .name $raw) -}}
+  {{- end -}}
+{{- end -}}
+{{- $n := int64 $raw -}}
+{{- if kindIs "float64" $raw -}}
+  {{- if ne (float64 $n) $raw -}}
+    {{- fail (printf "Invalid %s %v: must be a positive integer" .name $raw) -}}
+  {{- end -}}
+{{- end -}}
+{{- if le $n 0 -}}
+  {{- fail (printf "Invalid %s %d: must be a positive integer" .name $n) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Compute DAILY_TOKEN_BUDGET_PER_INSTANCE for each Discover pod by splitting the
+environment-wide daily Gemini token budget evenly across all pods in all
+deployed clusters (agentic.replicas * agentic.clusterCount), using integer floor
+division so the sum across all pods never exceeds the environment cap.
+Returns a plain integer string (not scientific notation).
+*/}}
+{{- define "dc-website.discoverDailyTokenBudgetPerInstance" -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.discover.dailyTokenBudget" "value" .Values.agentic.discover.dailyTokenBudget) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.clusterCount" "value" .Values.agentic.clusterCount) -}}
+{{- $budget := int64 .Values.agentic.discover.dailyTokenBudget -}}
+{{- $replicas := int64 .Values.agentic.replicas -}}
+{{- $clusters := int64 .Values.agentic.clusterCount -}}
+{{- $totalInstances := mul $replicas $clusters -}}
+{{- if or (le $totalInstances 0) (ne (div $totalInstances $replicas) $clusters) -}}
+  {{- fail (printf "Invalid agentic instance count (%d replicas * %d clusters): overflow" $replicas $clusters) -}}
+{{- end -}}
+{{- if lt $budget $totalInstances -}}
+  {{- fail (printf "Invalid agentic.discover.dailyTokenBudget %d: must be >= total instances (%d = %d replicas * %d clusters)" $budget $totalInstances $replicas $clusters) -}}
+{{- end -}}
+{{- printf "%d" (div $budget $totalInstances) -}}
 {{- end }}

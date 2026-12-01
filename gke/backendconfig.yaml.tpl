@@ -12,7 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# BackendConfig for connection timeout and healthcheck
+# BackendConfig for main website connection timeout and healthcheck.
+# Environment-specific spec.iap and spec.securityPolicy fields are injected by
+# gke/update_config_cluster.sh from deploy/helm_charts/envs/<ENV>.yaml
+# (matching single_cluster.yaml).
 
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
@@ -48,10 +51,13 @@ spec:
 
 ---
 
+# BackendConfig for agentic apps (e.g. Discover). Environment-specific spec.iap
+# and spec.securityPolicy fields are injected by gke/update_config_cluster.sh
+# from deploy/helm_charts/envs/<ENV>.yaml (matching single_cluster.yaml).
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
 metadata:
-  name: backendconfig-narratives
+  name: backendconfig-agentic
   namespace: website
 spec:
   timeoutSec: 600
@@ -61,4 +67,4 @@ spec:
     checkIntervalSec: 15
     port: 8080
     type: HTTP
-    requestPath: <NARRATIVES_BASE_PATH>/healthz
+    requestPath: /healthz

@@ -71,10 +71,11 @@ You should have owner/editor role to perform the following tasks.
    # Create cluster. Run this for all the regions
    ./create_cluster.sh <ENV> <REGION> <NODES>
 
-   # (Optional) If enabling Narratives on this environment, configure its prerequisites (Vertex AI & Model Armor APIs, IAM, secrets, and default Model Armor template).
+   # (Optional) If enabling agentic apps (e.g. Discover) on this environment, configure their prerequisites (Vertex AI, Model Armor, Cloud Storage & reCAPTCHA Enterprise APIs, IAM, secrets, default Model Armor template, GCS config bucket, and Cloud Armor reCAPTCHA WAF site keys).
+   # Pass `--bucket-location us` when creating a config bucket for multi-region environments such as prod (defaults to `us-central1`).
    # Note: For environments using MultiClusterIngress (autopush, staging, prod), also run update_config_cluster.sh
-   # (see "Update cluster config" below) so website-mci routes the configured narratives.basePath to website-narratives-mcs.
-   ./setup_narratives.sh <ENV>
+   # (see "Update cluster config" below) so website-mci routes the configured agentic.discover.basePath to website-agentic-mcs.
+   ./setup_agentic.sh <ENV>
 
    # Deploy helm
    ../scripts/deploy_gke_helm.sh -e <ENV> -l <REGION>
@@ -91,34 +92,91 @@ You should have owner/editor role to perform the following tasks.
    ./setup_config_cluster.sh <ENV> <REGION> -n
    ```
 
-## Narratives emergency off switch
+## Agentic apps / Discover runtime configuration and emergency off switch
 
-When Narratives is enabled on a cluster (`narratives.enabled: true`), you can disable chat or take down the Narratives deployment (for example, during unexpected traffic spikes, runaway Gemini spend, upstream MCP/Vertex AI outages, or safety incidents) in two ways:
+When `agentic.discover.configBucket` is set in `deploy/helm_charts/envs/<ENV>.yaml`, `./setup_agentic.sh <ENV> [--bucket-location <LOCATION>]` provisions a private, versioned GCS bucket (`gs://<CONFIG_BUCKET>`, prompting for the bucket location on initial creation if `--bucket-location` is omitted and defaulting to `us-central1`; pass `--bucket-location us` for multi-region `prod`) and seeds an initial `agent-config.json` **only when the object does not yet exist**. After initial seeding, `gs://<CONFIG_BUCKET>/agent-config.json` is the authoritative runtime configuration (no config file in Git is synced on deploy).
 
-1. **Immediate (<30 seconds via `kubectl`, no PR required):**
+At pod startup, the `discover` container fetches `gs://<CONFIG_BUCKET>/agent-config.json` as well as optional `gs://<CONFIG_BUCKET>/prompts/{classify,discovery,synthesis,follow_up}.md` overrides (falling back to the image's default prompts for any absent slot) and caches them in memory. Write access to `gs://<CONFIG_BUCKET>` therefore controls both runtime settings and system prompts.
+
+> **Important:** Uploading to `gs://<CONFIG_BUCKET>` should be treated as a live deployment. Even before a manual rollout, any newly scheduled pod (from autoscaling, node upgrades, or pod evictions) will read the uploaded object immediately, so never stage draft files in the bucket without immediately restarting **every** cluster in the environment.
+
+To apply a configuration update (validate against `agent-config.schema.json` in `datacommonsorg/tools`, verify JSON syntax locally, upload, and roll all regional clusters — e.g. `us-central1` for `autopush`/`staging`, or both `us-central1` and `us-west1` for `prod`):
+
+```bash
+python3 -m json.tool <LOCAL_AGENT_CONFIG_JSON> >/dev/null
+gcloud storage cp <LOCAL_AGENT_CONFIG_JSON> gs://<CONFIG_BUCKET>/agent-config.json \
+  --content-type="application/json; charset=utf-8" \
+  --project=<PROJECT_ID>
+
+for REGION in <REGIONS>; do
+  gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+  kubectl rollout restart deployment/website-agentic-apps -n website
+done
+```
+
+When agentic apps are enabled on an environment (`agentic.enabled: true`), you can disable Discover chat or take down `website-agentic-apps` (for example, during unexpected traffic spikes, runaway Gemini spend, upstream MCP/Vertex AI outages, or safety incidents) in the following ways:
+
+1. **Immediate bucket-independent override (<30 seconds via `kubectl`, no GCS dependency):**
+
+   Run against **every** regional cluster in the environment:
 
    ```bash
-   gcloud container clusters get-credentials <CLUSTER_NAME> --region=<REGION> --project=<PROJECT_ID>
+   for REGION in <REGIONS>; do
+     gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
 
-   # Option A: Disable chat only (keeps static UI and shared stories online, stops all Gemini/MCP calls)
-   kubectl set env deployment/website-agentic-apps -n website -c narratives ENABLE_CHAT=false
+     # Option A: Disable Discover chat only (keeps static UI and shared stories online, stops all Gemini/MCP calls)
+     kubectl set env deployment/website-agentic-apps -n website -c discover ENABLE_CHAT=false
 
-   # Option B: Scale down all agentic app pods immediately
-   kubectl scale deployment/website-agentic-apps -n website --replicas=0
+     # Option B: Scale down all agentic app pods immediately
+     kubectl scale deployment/website-agentic-apps -n website --replicas=0
+   done
    ```
 
-   To restore after an immediate `kubectl` override:
+   **Note:** While `ENABLE_CHAT` is set on the Deployment, it overrides `chat.enabled` in `gs://<CONFIG_BUCKET>/agent-config.json` (so later bucket edits will have no effect on chat availability until `ENABLE_CHAT` is cleared or overwritten by the next Cloud Deploy release). To clear the override and return control to GCS (or restore replicas after scaling down):
 
    ```bash
-   kubectl set env deployment/website-agentic-apps -n website -c narratives ENABLE_CHAT=true
-   kubectl scale deployment/website-agentic-apps -n website --replicas=2
+   for REGION in <REGIONS>; do
+     gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+     kubectl set env deployment/website-agentic-apps -n website -c discover ENABLE_CHAT-
+     kubectl scale deployment/website-agentic-apps -n website --replicas=2
+   done
    ```
 
-2. **Persistent (via Helm configuration in Git):**
+2. **Persistent across Cloud Deploy releases (via GCS `agent-config.json` or Helm):**
 
-   Because subsequent Cloud Deploy releases render the Helm chart from Git and will overwrite ad-hoc `kubectl` changes, persist the change in `deploy/helm_charts/envs/<ENV>.yaml`:
-   - Set `narratives.enableChat: false` to keep the UI online with chat disabled.
-   - Set `narratives.enabled: false` to remove the `website-agentic-apps` Deployment, `website-narratives-service` Service, and `narratives.basePath` Ingress paths entirely.
+   - **Keep Discover UI online with chat disabled (no PR required):** Set `"chat": { "enabled": false, ... }` in `gs://<CONFIG_BUCKET>/agent-config.json` (validating with `python3 -m json.tool` first), upload to GCS, and restart `website-agentic-apps` across every regional cluster as shown above (ensure any ad-hoc `ENABLE_CHAT` env override has been cleared with `ENABLE_CHAT-`). Set `"enabled": true` and restart all clusters to restore chat.
+   - **Remove the deployment and routes (via Helm in Git):** Set `agentic.discover.enabled: false` in `deploy/helm_charts/envs/<ENV>.yaml` to remove the `discover` container and `agentic.discover.basePath` Ingress paths, or set `agentic.enabled: false` to remove the `website-agentic-apps` Deployment, `website-agentic-service` Service, and agentic Ingress paths entirely.
+
+### Daily Gemini token budget
+
+When `agentic.enabled` and `agentic.discover.enabled` are `true`, the Helm chart requires both `agentic.discover.dailyTokenBudget` (environment-wide daily Gemini token cap) and `agentic.clusterCount` (matching the environment's cluster target count in `deploy/helm_charts/clouddeploy.yaml`, e.g., `1` for autopush/staging and `2` for multi-cluster prod). Each `discover` pod receives `DAILY_TOKEN_BUDGET_PER_INSTANCE = floor(dailyTokenBudget / (agentic.replicas * agentic.clusterCount))` and tracks an independent in-memory counter resetting at UTC midnight.
+
+- **Adjust or disable out-of-band (restarts pods and resets in-memory UTC-day counters to `0`):** Run against **every** regional cluster in the environment (overwritten by the next Cloud Deploy release unless also updated in `deploy/helm_charts/envs/<ENV>.yaml`):
+
+  ```bash
+  for REGION in <REGIONS>; do
+    gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+
+    # Raise or lower the per-pod cap (must be a positive integer)
+    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE=<TOKENS_PER_POD>
+
+    # Disable token-budget enforcement (do NOT set "=0", which fails startup validation)
+    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE-
+  done
+  ```
+
+- **Out-of-band scaling:** Manually increasing replicas (`kubectl scale`) or adding a cluster does **not** recalculate `DAILY_TOKEN_BUDGET_PER_INSTANCE` on running pods, which temporarily multiplies the effective environment cap until `agentic.replicas` / `agentic.clusterCount` are updated in `deploy/helm_charts/envs/<ENV>.yaml` and redeployed.
+
+### Cloud Armor reCAPTCHA Enterprise WAF keys
+
+`./setup_agentic.sh <ENV>` automatically invokes `./setup_recaptcha.sh <ENV>` to provision Cloud Armor reCAPTCHA Enterprise WAF keys; you can also run `./setup_recaptcha.sh <ENV>` standalone to inspect, validate, or re-run WAF key setup without touching IAM, Secret Manager, Model Armor, or GCS.
+
+When `domain` is set in `deploy/helm_charts/envs/<ENV>.yaml`, `./setup_recaptcha.sh <ENV>` enables `recaptchaenterprise.googleapis.com` and idempotently provisions two Cloud Armor WAF Web site keys scoped to `domain`:
+
+- `discover-session-waf-key` (`--integration-type=score --waf-service=ca --waf-feature=session-token`): mints and refreshes the background `recaptcha-ca-t` session cookie.
+- `discover-checkbox-waf-key` (`--integration-type=checkbox --waf-service=ca --waf-feature=action-token`): powers the fallback *"I'm not a robot"* modal checkbox (`X-Recaptcha-Token`).
+
+The script prints both site key IDs for Cloud Armor Terraform (`discover-armor-policy`) and `deploy/helm_charts/envs/<ENV>.yaml`. If `domain` is unset (e.g. internal-only environments), WAF key provisioning is skipped.
 
 ## DNS setup
 
@@ -145,21 +203,30 @@ If new cluster is needed to scale, then run:
 ../scripts/deploy_gke_helm.sh -e <ENV> -l <REGION>
 ```
 
+If the environment uses Multi-Cluster Ingress, also run `./update_config_cluster.sh` against the Fleet **config cluster** region (`<CONFIG_REGION>`, for example `us-central1`; see [Update cluster config](#update-cluster-config) below) so the new Fleet member cluster receives the `BackendConfig` resources (if IAP is enabled, create `iap-secret` in the new cluster's `website` namespace first; see [docs/iap.md](../docs/iap.md)):
+
+```bash
+./update_config_cluster.sh -e <ENV> -l <CONFIG_REGION>
+```
+
 If the instance uses Redis as memcache, then should follow this [instruction](../docs/redis.md)
 to create a new Redis instance.
 
-where `<ENV>` refers to the name of the instance and `<REGION>` is the region of the cluster.
+where `<ENV>` refers to the name of the instance, `<REGION>` is the region of the new cluster, and `<CONFIG_REGION>` is the region of the Fleet config cluster.
 
 ## Update cluster config
 
-If multi-cluster ingress and service needs to be updated, then for each region that needs to be updated, run the following commands. Pass `-n` only if the environment runs the Node.js server.
+If multi-cluster ingress, multi-cluster services, or their `BackendConfig` resources need to be updated, run the following command against the Fleet **config cluster** region (for example, `us-central1`). In multi-region environments (such as `prod`), the script automatically discovers all other `READY` Fleet member clusters matching `cluster_prefix` (for example, `website-us-west1`), runs all live `BackendConfig` guards and `--dry-run` diffs across every cluster, and applies `backendconfig.yaml` to non-config member clusters **before** applying `MultiClusterIngress`, `MultiClusterService`, and `BackendConfig` to the Fleet config cluster. Pass `-n` only if the environment runs the Node.js server, and pass `-d` / `--dry-run` to run all validations and live guards and preview changes with `kubectl diff` without applying. By default, the script fails fast if the resolved static IP or `ingress.certName` (`pre-shared-certs`) differs from live `website-mci`; pass `-f` only when intentionally rotating the ingress static IP, or `--force-cert-change` only when intentionally updating TLS certificates.
 
 ```bash
-gcloud config set project <PROJECT>
 ./update_config_cluster.sh -e <ENV> -l <REGION>
 ```
 
 where `<ENV>` refers to the name of the instance and `<REGION>` is the region of the cluster.
+
+> **IAP note:** `update_config_cluster.sh` reads `website.iap.enabled` and `agentic.iap.enabled` independently from `deploy/helm_charts/envs/<ENV>.yaml` (sharing `iap-secret` so `/labs/discover` and main website requests share one IAP session cookie). Before applying, it validates `iap-secret` and refuses to strip `spec.iap.enabled: true` or downgrade custom `oauthclientCredentials` to Google-managed OAuth on live `BackendConfig`s; after applying, it warns if `website-mcs` and `website-agentic-mcs` have mismatched IAP settings in GCE. See [docs/iap.md](../docs/iap.md) for details.
+
+> **Cloud Armor & SSL cert note:** `update_config_cluster.sh` also honors `website.securityPolicy`, `agentic.securityPolicy`, and `ingress.certName` (single cert or comma-separated list for `pre-shared-certs`) from `deploy/helm_charts/envs/<ENV>.yaml` to stay in sync with `single_cluster.yaml`. Before applying, it verifies each configured global `CLOUD_ARMOR` policy and global SSL certificate exists in GCP and fails fast if applying would strip a live `BackendConfig` `spec.securityPolicy.name` or change live `website-mci` `pre-shared-certs` (unless `--force-cert-change` is set).
 
 ## Add a cron testing job
 

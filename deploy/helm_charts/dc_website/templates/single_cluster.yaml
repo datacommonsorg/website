@@ -20,6 +20,11 @@ spec:
     oauthclientCredentials:
       secretName: iap-secret
   {{- end }}
+  {{- if .Values.website.securityPolicy }}
+  {{- include "dc-website.validateSecurityPolicy" (dict "name" "website.securityPolicy" "value" .Values.website.securityPolicy) }}
+  securityPolicy:
+    name: {{ .Values.website.securityPolicy | quote }}
+  {{- end }}
 
 ---
 
@@ -85,13 +90,13 @@ spec:
 
 {{- end }}
 
-{{- if .Values.narratives.enabled }}
+{{- if and .Values.agentic .Values.agentic.enabled }}
 ---
 
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
 metadata:
-  name: backendconfig-narratives
+  name: backendconfig-agentic
   namespace: {{ .Values.namespace.name }}
 spec:
   timeoutSec: 600
@@ -101,20 +106,31 @@ spec:
     checkIntervalSec: 15
     port: 8080
     type: HTTP
-    requestPath: {{ .Values.narratives.basePath }}/healthz
+    requestPath: /healthz
+  {{- if and .Values.agentic.iap .Values.agentic.iap.enabled }}
+  iap:
+    enabled: true
+    oauthclientCredentials:
+      secretName: iap-secret
+  {{- end }}
+  {{- if .Values.agentic.securityPolicy }}
+  {{- include "dc-website.validateSecurityPolicy" (dict "name" "agentic.securityPolicy" "value" .Values.agentic.securityPolicy) }}
+  securityPolicy:
+    name: {{ .Values.agentic.securityPolicy | quote }}
+  {{- end }}
 
 ---
 
 apiVersion: v1
 kind: Service
 metadata:
-  name: website-narratives-service
+  name: website-agentic-service
   namespace: {{ .Values.namespace.name }}
   annotations:
     {{- if .Values.ingress.internal }}
     cloud.google.com/neg: '{"ingress": true}'
     {{- end }}
-    cloud.google.com/backend-config: '{"ports": {"8080":"backendconfig-narratives"}}'
+    cloud.google.com/backend-config: '{"ports": {"8080":"backendconfig-agentic"}}'
 spec:
   type: NodePort
   ports:
@@ -181,7 +197,7 @@ metadata:
     kubernetes.io/ingress.allow-http: "false"
     {{- else }}
     kubernetes.io/ingress.global-static-ip-name: {{ .Values.ingress.ipName }}
-    ingress.gcp.kubernetes.io/pre-shared-cert: {{ .Values.ingress.certName }}
+    ingress.gcp.kubernetes.io/pre-shared-cert: {{ .Values.ingress.certName | quote }}
     {{- end }}
 spec:
   defaultBackend:
@@ -204,21 +220,21 @@ spec:
               port:
                 number: 8080
     {{- end }}
-    {{- if .Values.narratives.enabled }}
+    {{- if and .Values.agentic .Values.agentic.enabled .Values.agentic.discover .Values.agentic.discover.enabled }}
     - http:
         paths:
-        - path: {{ .Values.narratives.basePath }}
+        - path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}
           pathType: ImplementationSpecific
           backend:
             service:
-              name: website-narratives-service
+              name: website-agentic-service
               port:
                 number: 8080
-        - path: {{ .Values.narratives.basePath }}/*
+        - path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/*
           pathType: ImplementationSpecific
           backend:
             service:
-              name: website-narratives-service
+              name: website-agentic-service
               port:
                 number: 8080
     {{- end }}

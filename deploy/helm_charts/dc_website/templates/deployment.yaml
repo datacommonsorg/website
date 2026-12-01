@@ -1,4 +1,6 @@
 
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "website.securityPolicy" "value" .Values.website.securityPolicy) }}
+{{- include "dc-website.validatePreSharedCerts" (dict "name" "ingress.certName" "value" .Values.ingress.certName) }}
 # Website App Kubernetes Deployment config. (https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 # This is to be extended by the dev/autopush/staging/prod overlay.
 # The deployment contains Flask web server container , gRPC mixer container and ESP container that transcodes grpc to JSON.
@@ -43,6 +45,9 @@ spec:
         cloud.google.com/gke-nodepool: {{ .Values.website.nodePool }}
       {{- end }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- if and .Values.securityContext .Values.securityContext.enabled }}
+      {{- include "dc-website.podSecurityContext" . | nindent 6 }}
+      {{- end }}
       volumes:
         - name: ingress-config
           configMap:
@@ -55,10 +60,22 @@ spec:
         - name: blocklist-svg
           configMap:
             name: blocklist-svg
+        # Gunicorn worker heartbeats and Redis TLS CA cert tempfiles write to /tmp.
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        # Fallback directory for CohortAwareFileSystemCache when Redis is unconfigured.
+        - name: model-cache
+          emptyDir:
+            sizeLimit: 512Mi
       containers:
         - name: website
           image: "gcr.io/datcom-ci/datacommons-website{{- if .Values.website.image.tag }}:{{ .Values.website.image.tag }}{{- end }}"
           imagePullPolicy: {{ .Values.website.image.pullPolicy }}
+          {{- if and .Values.securityContext .Values.securityContext.enabled }}
+          {{- include "dc-website.containerSecurityContext" (dict "uid" 10001 "gid" 10001) | nindent 10 }}
+          {{- end }}
           args: []
           ports:
             - containerPort: 8080
@@ -89,7 +106,15 @@ spec:
             {{- end }}
             - name: blocklist-svg
               mountPath: /datacommons/svg
+            - name: tmp
+              mountPath: /tmp
+            - name: model-cache
+              mountPath: /workspace/.cache
           env:
+            - name: HOME
+              value: /tmp
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
             - name: FLASK_ENV
               value: {{ required "Missing: website.flaskEnv" .Values.website.flaskEnv }}
             - name: WEBSITE_HASH
@@ -180,7 +205,11 @@ spec:
               port: 8080
 {{- end }}
 
-{{- if .Values.narratives.enabled }}
+{{- if and .Values.agentic .Values.agentic.enabled }}
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "agentic.securityPolicy" "value" .Values.agentic.securityPolicy) }}
+{{- end }}
+{{- if and .Values.agentic .Values.agentic.enabled .Values.agentic.discover .Values.agentic.discover.enabled }}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) }}
 ---
 
 apiVersion: apps/v1
@@ -189,12 +218,12 @@ metadata:
   name: website-agentic-apps
   namespace: {{ .Values.namespace.name }}
 spec:
-  replicas: {{ .Values.narratives.replicas }}
+  replicas: {{ int64 .Values.agentic.replicas }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: {{ div .Values.narratives.replicas 4 | add 1 }}
-      maxUnavailable: {{ div .Values.narratives.replicas 4 | add 1 }}
+      maxSurge: {{ div (int64 .Values.agentic.replicas) 4 | add 1 }}
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: website-agentic-apps
@@ -203,68 +232,120 @@ spec:
       labels:
         app: website-agentic-apps
     spec:
-      {{- if .Values.narratives.nodePool }}
+      {{- if .Values.agentic.nodePool }}
       nodeSelector:
-        cloud.google.com/gke-nodepool: {{ .Values.narratives.nodePool }}
+        cloud.google.com/gke-nodepool: {{ .Values.agentic.nodePool }}
       {{- end }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- if and .Values.securityContext .Values.securityContext.enabled }}
+      {{- include "dc-website.podSecurityContext" . | nindent 6 }}
+      {{- end }}
       terminationGracePeriodSeconds: 125
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
       containers:
-        - name: narratives
-          image: "gcr.io/datcom-ci/datacommons-narratives{{- if .Values.narratives.image.tag }}:{{ .Values.narratives.image.tag }}{{- end }}"
+        {{- if .Values.agentic.discover.enabled }}
+        - name: discover
+          image: "gcr.io/datcom-ci/datacommons-discover{{- if .Values.agentic.discover.image.tag }}:{{ .Values.agentic.discover.image.tag }}{{- end }}"
           imagePullPolicy: {{ .Values.website.image.pullPolicy }}
+          {{- if and .Values.securityContext .Values.securityContext.enabled }}
+          {{- include "dc-website.containerSecurityContext" (dict "uid" 10001 "gid" 10001) | nindent 10 }}
+          {{- end }}
           args: []
           ports:
             - containerPort: 8080
           resources:
             limits:
-              memory: {{ .Values.narratives.memory | quote }}
+              memory: {{ .Values.agentic.discover.memory | quote }}
             requests:
-              cpu: {{ .Values.narratives.cpu | default "500m" | quote }}
-              memory: {{ .Values.narratives.memory | quote }}
+              cpu: {{ .Values.agentic.discover.cpu | default "500m" | quote }}
+              memory: {{ .Values.agentic.discover.memory | quote }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
+            - name: HOME
+              value: /tmp
             - name: PORT
               value: "8080"
             - name: BASE_PATH
-              value: {{ .Values.narratives.basePath | quote }}
-            - name: ENABLE_CHAT
-              value: {{ .Values.narratives.enableChat | quote }}
+              value: {{ .Values.agentic.discover.basePath | quote }}
+            {{- if not (and (kindIs "string" .Values.agentic.discover.debugReport) (has .Values.agentic.discover.debugReport (list "" "off" "flag" "on"))) }}
+            {{- fail (printf "Invalid agentic.discover.debugReport %v: must be a quoted string (\"off\", \"flag\", \"on\", or \"\")" .Values.agentic.discover.debugReport) }}
+            {{- end }}
+            - name: DEBUG_REPORT
+              value: {{ .Values.agentic.discover.debugReport | quote }}
             - name: ALLOWED_ORIGIN
               value: "https://{{ required "Missing: domain" .Values.domain }}"
             - name: MCP_SERVER_URL
-              value: {{ .Values.narratives.mcpServerUrl | quote }}
+              value: {{ .Values.agentic.mcpServerUrl | quote }}
             - name: GOOGLE_GENAI_USE_VERTEXAI
-              value: {{ .Values.narratives.useVertexAi | quote }}
+              value: {{ .Values.agentic.useVertexAi | quote }}
             - name: GOOGLE_CLOUD_PROJECT
               value: {{ required "Missing: project" .Values.project | quote }}
             - name: GOOGLE_CLOUD_LOCATION
-              value: {{ .Values.narratives.cloudLocation | quote }}
+              value: {{ .Values.agentic.cloudLocation | quote }}
             - name: DC_API_KEY_SECRET
-              value: {{ .Values.narratives.dcApiKeySecret | quote }}
+              value: {{ .Values.agentic.dcApiKeySecret | quote }}
             - name: TRANSCRIPT_HMAC_SECRET_NAME
-              value: {{ .Values.narratives.transcriptHmacSecretName | quote }}
+              value: {{ .Values.agentic.transcriptHmacSecretName | quote }}
             - name: MODEL_ARMOR_TEMPLATE
-              {{- if .Values.narratives.modelArmorTemplateId }}
-              value: {{ printf "projects/%s/locations/%s/templates/%s" (required "Missing: project" .Values.project) (required "Missing: narratives.modelArmorLocation" .Values.narratives.modelArmorLocation) .Values.narratives.modelArmorTemplateId | quote }}
+              {{- if .Values.agentic.discover.modelArmorTemplateId }}
+              value: {{ printf "projects/%s/locations/%s/templates/%s" (required "Missing: project" .Values.project) (required "Missing: agentic.modelArmorLocation" .Values.agentic.modelArmorLocation) .Values.agentic.discover.modelArmorTemplateId | quote }}
               {{- else }}
               value: ""
               {{- end }}
+            - name: CONFIG_URL
+              {{- if .Values.agentic.discover.configBucket }}
+              {{- if contains "/" .Values.agentic.discover.configBucket }}
+              {{- fail (printf "Invalid agentic.discover.configBucket %q: must be a bucket name without gs:// or '/'" .Values.agentic.discover.configBucket) }}
+              {{- end }}
+              # Object name must match DISCOVER_CONFIG_OBJECT in gke/setup_agentic.sh.
+              value: {{ printf "https://storage.googleapis.com/%s/agent-config.json" .Values.agentic.discover.configBucket | quote }}
+              {{- else }}
+              value: ""
+              {{- end }}
+            {{- $sessionKey := .Values.agentic.recaptchaSessionSiteKey }}
+            {{- $checkboxKey := .Values.agentic.recaptchaCheckboxSiteKey }}
+            {{- include "dc-website.validateRecaptchaSiteKey" (dict "name" "agentic.recaptchaSessionSiteKey" "value" $sessionKey) }}
+            {{- include "dc-website.validateRecaptchaSiteKey" (dict "name" "agentic.recaptchaCheckboxSiteKey" "value" $checkboxKey) }}
+            {{- if and $sessionKey $checkboxKey (eq $sessionKey $checkboxKey) }}
+            {{- fail "Invalid agentic reCAPTCHA config: recaptchaSessionSiteKey and recaptchaCheckboxSiteKey must be distinct site key IDs" }}
+            {{- end }}
+            - name: RECAPTCHA_SESSION_SITE_KEY
+              value: {{ $sessionKey | default "" | quote }}
+            - name: RECAPTCHA_CHECKBOX_SITE_KEY
+              value: {{ $checkboxKey | default "" | quote }}
+            # Each replica enforces its own in-memory share of the environment-wide daily cap.
+            - name: DAILY_TOKEN_BUDGET_PER_INSTANCE
+              value: {{ include "dc-website.discoverDailyTokenBudgetPerInstance" . | quote }}
+            {{- with .Values.agentic.discover.webComponentUrl }}
+            - name: DC_WEB_COMPONENT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.agentic.discover.webComponentApiRoot }}
+            - name: DC_WEB_COMPONENT_API_ROOT
+              value: {{ . | quote }}
+            {{- end }}
           startupProbe:
             httpGet:
-              path: {{ .Values.narratives.basePath }}/healthz
+              path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/healthz
               port: 8080
             failureThreshold: 30
             periodSeconds: 10
           readinessProbe:
             httpGet:
-              path: {{ .Values.narratives.basePath }}/healthz
+              path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/healthz
               port: 8080
             failureThreshold: 3
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: {{ .Values.narratives.basePath }}/healthz
+              path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/healthz
               port: 8080
             periodSeconds: 10
+        {{- end }}
 {{- end }}

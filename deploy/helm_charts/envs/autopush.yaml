@@ -25,6 +25,8 @@ namespace:
 
 website:
   flaskEnv: autopush
+  iap:
+    enabled: true
   replicas: 15
   nodePool: "default-pool"
   dataGemma:
@@ -57,6 +59,7 @@ serviceAccount:
 
 ingress:
   enabled: true
+  certName: "website-certificate,multi-domain-2026"
 
 nl:
   enabled: true
@@ -112,18 +115,31 @@ cronTesting:
   nodePool: "pool-1"
   schedule: "0 */12 * * *"
 
-narratives:
+agentic:
   enabled: true
-  enableChat: true
-  image:
-    tag: ""
   replicas: 2
-  cpu: "1"
-  memory: "1G"
+  clusterCount: 1
   mcpServerUrl: "https://autopush.api.datacommons.org/mcp"
   useVertexAi: true
   cloudLocation: "global"
   dcApiKeySecret: "mixer-api-key"
-  transcriptHmacSecretName: "narratives-transcript-hmac-secret"
+  transcriptHmacSecretName: "agentic-transcript-hmac-secret"
   modelArmorLocation: "us-central1"
-  modelArmorTemplateId: "discover-autopush"
+  securityPolicy: "discover-armor-policy"
+  recaptchaSessionSiteKey: "6LeBsCguAAAAAGKuhIU_ioeaIzFasgXdS6EZi1h6"
+  recaptchaCheckboxSiteKey: "6LciFikuAAAAAAAV0enuiYHioA8XwuuDRzzhcnx_"
+  iap:
+    enabled: true
+  discover:
+    enabled: true
+    debugReport: "on"
+    image:
+      tag: ""
+    cpu: "1"
+    memory: "1G"
+    modelArmorTemplateId: "discover-autopush"
+    configBucket: "datcom-website-autopush-discover-config"
+    # Environment-wide daily Gemini token cap (1.2B/day = 600M/pod across 2 pods in 1 cluster; 50M/hr x 24h).
+    dailyTokenBudget: 1200000000
+    webComponentUrl: "https://autopush.datacommons.org/datacommons.js"
+    webComponentApiRoot: "https://autopush.datacommons.org"
