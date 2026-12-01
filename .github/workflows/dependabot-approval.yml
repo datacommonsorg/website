@@ -89,10 +89,12 @@ env:
   # Build to accept a /gcbrun.
   CHECK_WAIT_MINUTES: 10
   # Non-blocking checks. website-pull-request-nl fails on most PRs and is
-  # optional on master. To ignore another check, add its exact name on a new
-  # line; no code changes are needed.
+  # optional on master; Codacy Static Code Analysis mis-diffs old force-pushed
+  # Dependabot PRs against stale base commits. To ignore another check, add its
+  # exact name on a new line; no code changes are needed.
   IGNORED_CHECKS: |
     website-pull-request-nl (datcom-ci)
+    Codacy Static Code Analysis
 
 jobs:
   # When the active Dependabot PR gets a new commit from Dependabot (usually a
