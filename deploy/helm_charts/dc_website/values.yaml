@@ -38,9 +38,6 @@ website:
 
   nodePool:
 
-  dataGemma:
-    enabled: false
-
 nameOverride: ""
 fullnameOverride: ""
 

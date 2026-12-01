@@ -43,10 +43,6 @@ const config = {
       __dirname + "/js/dev/subject_page_tiles.tsx",
       __dirname + "/css/dev.scss",
     ],
-    datagemma: [
-      __dirname + "/js/apps/datagemma/main.ts",
-      __dirname + "/css/datagemma.scss",
-    ],
     timeline: [
       __dirname + "/js/tools/timeline/timeline.ts",
       __dirname + "/css/tools/timeline.scss",

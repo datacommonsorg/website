@@ -90,7 +90,6 @@ while getopts ":e:p:mdlg" OPTION; do
 done
 
 export GOOGLE_CLOUD_PROJECT=datcom-website-dev
-export ENABLE_DATAGEMMA=true
 
 # Set flask env
 if [[ -z "$FLASK_ENV" || "$FLASK_ENV" == "test" || "$FLASK_ENV" == "local" ]]; then
