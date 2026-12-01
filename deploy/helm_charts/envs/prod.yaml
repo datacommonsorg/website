@@ -87,7 +87,7 @@ agentic:
   enabled: true
   replicas: 5
   clusterCount: 2
-  mcpServerUrl: "https://api.datacommons.org/mcp"
+  mcpServerUrl: "https://api.datacommons.org/mcp/v1"
   modelArmorLocation: "us"
   securityPolicy: "discover-armor-policy"
   recaptchaSessionSiteKey: "6LermDIuAAAAAJYOXPxajibc8CK2EAtXLoIKCdHw"
