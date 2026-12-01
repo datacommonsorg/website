@@ -139,7 +139,7 @@ agentic:
     memory: "1G"
     modelArmorTemplateId: "discover-autopush"
     configBucket: "datcom-website-autopush-discover-config"
-    # Environment-wide daily Gemini token cap (20M/day = 10M/pod across 2 pods in 1 cluster).
-    dailyTokenBudget: 20000000
+    # Environment-wide daily Gemini token cap (1.2B/day = 600M/pod across 2 pods in 1 cluster; 50M/hr x 24h).
+    dailyTokenBudget: 1200000000
     webComponentUrl: "https://autopush.datacommons.org/datacommons.js"
     webComponentApiRoot: "https://autopush.datacommons.org"

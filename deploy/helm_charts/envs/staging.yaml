@@ -104,7 +104,7 @@ agentic:
     debugReport: "off"
     modelArmorTemplateId: "discover-staging"
     configBucket: "datcom-website-staging-discover-config"
-    # Environment-wide daily Gemini token cap (10M/day = 5M/pod across 2 pods in 1 cluster).
-    dailyTokenBudget: 10000000
+    # Environment-wide daily Gemini token cap (600M/day = 300M/pod across 2 pods in 1 cluster; 25M/hr x 24h).
+    dailyTokenBudget: 600000000
     webComponentUrl: "https://staging.datacommons.org/datacommons.js"
     webComponentApiRoot: "https://staging.datacommons.org"
