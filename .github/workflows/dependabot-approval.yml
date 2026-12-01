@@ -454,25 +454,25 @@ jobs:
           }
 
           # True if the branch is still behind master after
-          # REBASE_TIMEOUT_MINUTES since "@dependabot rebase" was posted
+          # REBASE_TIMEOUT_MINUTES since "@dependabot recreate" was posted
           # (typically a merge conflict Dependabot cannot resolve).
           rebase_request_timed_out() {
             local pr="$1"
             pr_is_behind_base "$pr" || return 1
             local rebase_at
             rebase_at=$(
-              last_comment_since_latest_commit "$pr" "@dependabot rebase")
+              last_comment_since_latest_commit "$pr" "@dependabot recreate")
             is_older_than_minutes "$rebase_at" "$REBASE_TIMEOUT_MINUTES"
           }
 
-          # True if the branch is behind master and no "@dependabot rebase" has
-          # been requested yet on the latest commit.
+          # True if the branch is behind master and no "@dependabot recreate"
+          # has been requested yet on the latest commit.
           pr_needs_rebase_comment() {
             local pr="$1"
             pr_is_behind_base "$pr" || return 1
             local rebase_at
             rebase_at=$(
-              last_comment_since_latest_commit "$pr" "@dependabot rebase")
+              last_comment_since_latest_commit "$pr" "@dependabot recreate")
             [[ -z "$rebase_at" ]]
           }
 
@@ -592,10 +592,13 @@ jobs:
 
           # === GitHub write actions =========================================
 
+          # Uses recreate rather than rebase because Dependabot can silently
+          # ignore rebase on PRs open over 30 days. Safe here because PRs with
+          # non-Dependabot commits are already dequeued before syncing.
           request_rebase() {
             local pr_url="$1"
-            log "Requesting Dependabot rebase on $pr_url"
-            gh pr comment "$pr_url" --body "@dependabot rebase" >&2
+            log "Requesting Dependabot recreate on $pr_url"
+            gh pr comment "$pr_url" --body "@dependabot recreate" >&2
           }
 
           request_gcbrun() {
@@ -684,7 +687,7 @@ jobs:
           # Prints the timestamp of the latest robot comment starting with
           # <prefix> posted since the PR's latest commit (and since activation,
           # if known), or empty. Restricting to robotLogin prevents outsiders
-          # on a public repo from spoofing /gcbrun or @dependabot rebase.
+          # on a public repo from spoofing /gcbrun or @dependabot recreate.
           last_comment_since_latest_commit() {
             local pr="$1"
             local prefix="$2"
