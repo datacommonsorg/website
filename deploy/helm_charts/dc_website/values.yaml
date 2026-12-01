@@ -187,7 +187,7 @@ agentic:
   # multi-cluster environments cannot accidentally multiply their daily cap.
   clusterCount:
   nodePool:
-  mcpServerUrl: "https://api.datacommons.org/mcp"
+  mcpServerUrl: "https://api.datacommons.org/mcp/v1"
   useVertexAi: true
   cloudLocation: "global"
   dcApiKeySecret: "mixer-api-key"

@@ -96,7 +96,7 @@ agentic:
   enabled: true
   replicas: 2
   clusterCount: 1
-  mcpServerUrl: "https://staging.api.datacommons.org/mcp"
+  mcpServerUrl: "https://staging.api.datacommons.org/mcp/v1"
   securityPolicy: "discover-armor-policy"
   recaptchaSessionSiteKey: "6LcuSDIuAAAAAKOl-_3moBhBz1gLmxmkGohzufPj"
   recaptchaCheckboxSiteKey: "6LcUczIuAAAAABxIl8j4I93tnLierJ4Y7ed3dQz1"

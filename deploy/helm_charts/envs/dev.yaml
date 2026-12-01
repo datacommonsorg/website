@@ -113,7 +113,7 @@ cronTesting:
 agentic:
   enabled: false
   replicas: 2
-  mcpServerUrl: "https://autopush.api.datacommons.org/mcp"
+  mcpServerUrl: "https://autopush.api.datacommons.org/mcp/v1"
   useVertexAi: true
   cloudLocation: "global"
   dcApiKeySecret: "mixer-api-key"
