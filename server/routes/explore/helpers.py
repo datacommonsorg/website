@@ -288,7 +288,6 @@ def update_insight_ctx_for_chart_fulfill(request: Dict,
 def fulfill_with_chart_config(utterance: nl_utterance.Utterance,
                               debug_logs: Dict) -> Dict:
   cb_config = builder_base.Config(
-      event_config=None,
       sv_chart_titles=current_app.config['NL_CHART_TITLES'],
       nopc_vars=current_app.config['NOPC_VARS'],
       sdg_percent_vars=set())

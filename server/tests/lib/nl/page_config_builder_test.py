@@ -806,26 +806,6 @@ class TestPageConfigNext(unittest.TestCase):
     self.maxDiff = None
     self.assertEqual(got, _textproto(config_str), test_name + ' failed!')
 
-  @unittest.skip
-  @patch.object(variable, 'get_sv_unit')
-  @patch.object(variable, 'get_sv_footnote')
-  @patch.object(variable, 'get_sv_description')
-  @patch.object(variable, 'get_sv_name')
-  def test_event(self, mock_sv_name, mock_sv_description, mock_sv_footnote,
-                 mock_sv_unit):
-    random.seed(1)
-    mock_sv_name.side_effect = (lambda svs, _: {sv: sv for sv in svs})
-    mock_sv_footnote.side_effect = (lambda svs: {sv: '' for sv in svs})
-    mock_sv_description.side_effect = (lambda svs: {sv: '' for sv in svs})
-    mock_sv_unit.side_effect = (lambda svs: {sv: '' for sv in svs})
-
-    disaster_config = SubjectPageConfig()
-    text_format.Parse(DISASTER_TEST_CONFIG, disaster_config)
-    got = _run(EVENT_UTTR, disaster_config)
-
-    self.maxDiff = None
-    self.assertEqual(got, _textproto(EVENT_CONFIG))
-
 
 def _textproto(s):
   config = SubjectPageConfig()
@@ -835,12 +815,10 @@ def _textproto(s):
   return text_format.MessageToString(config)
 
 
-def _run(uttr_dict: Dict,
-         event_config: SubjectPageConfig = None) -> SubjectPageConfig:
+def _run(uttr_dict: Dict) -> SubjectPageConfig:
   uttr = serialize.load_utterance([uttr_dict])
   uttr.counters = ctr.Counters()
-  cfg = builder_base.Config(event_config=event_config,
-                            sv_chart_titles=SV_CHART_TITLES,
+  cfg = builder_base.Config(sv_chart_titles=SV_CHART_TITLES,
                             nopc_vars=NOPC_VARS,
                             sdg_percent_vars=set())
   state = PopulateState(uttr=uttr)

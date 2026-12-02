@@ -222,7 +222,6 @@ def page_overview():
 def _fulfill_with_chart_config(utterance: nl_utterance.Utterance,
                                debug_logs: Dict) -> Dict:
   cb_config = config_builder.Config(
-      event_config=None,
       sv_chart_titles=current_app.config['NL_CHART_TITLES'],
       nopc_vars=current_app.config['NOPC_VARS'],
       sdg_percent_vars=current_app.config['SDG_PERCENT_VARS'])

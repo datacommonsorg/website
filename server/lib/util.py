@@ -326,13 +326,6 @@ def get_disaster_sustainability_config():
   return config
 
 
-# Returns disaster dashboard config for NL
-def get_nl_disaster_config():
-  filepath = os.path.join(get_repo_root(), "config", "nl_page",
-                          "disasters.textproto")
-  return get_subject_page_config(filepath)
-
-
 # Returns chart titles for NL
 def get_nl_chart_titles():
   chart_titles = {}

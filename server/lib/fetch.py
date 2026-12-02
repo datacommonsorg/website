@@ -574,14 +574,3 @@ def resolve_coordinates(coordinates):
   for entity in resp.get('entities', []):
     result[entity['node']] = entity.get('candidates', [])
   return result
-
-
-def event_collection_date(event_type, affected_place):
-  """Gets all the dates of events for a specified event type and affected place
-
-  Args:
-      event_type: type of event to get the dates for
-      affected_place: affected place of events to include dates of
-  """
-  return dc.v2event(node=affected_place,
-                    prop='<-location{{typeOf:{}}}->date'.format(event_type))

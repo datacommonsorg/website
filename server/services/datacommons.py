@@ -369,17 +369,6 @@ def v2node_paginated(nodes, prop, max_pages=1):
   return result
 
 
-def v2event(node, prop):
-  """Wrapper to call V2 Event REST API.
-
-    Args:
-        node: The node dcid of which event data is queried.
-        prop: Property expression to filter the event.
-    """
-  url = get_service_url("/v2/event")
-  return post(url, {"node": node, "property": prop})
-
-
 def get_variable_group_info(nodes: List[str],
                             entities: List[str],
                             numEntitiesExistence=1,
