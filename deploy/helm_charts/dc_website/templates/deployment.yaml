@@ -316,9 +316,28 @@ spec:
               value: {{ $sessionKey | default "" | quote }}
             - name: RECAPTCHA_CHECKBOX_SITE_KEY
               value: {{ $checkboxKey | default "" | quote }}
-            # Each replica enforces its own in-memory share of the environment-wide daily cap.
+            {{- $dailyBudget := .Values.agentic.discover.dailyTokenBudget }}
+            {{- $hourlyBudget := .Values.agentic.discover.hourlyTokenBudget }}
+            {{- $dailyPerInstance := include "dc-website.discoverTokenBudgetPerInstance" (dict "root" . "name" "agentic.discover.dailyTokenBudget" "value" $dailyBudget) }}
+            # Each replica enforces its own in-memory share of the environment-wide rolling cap(s).
             - name: DAILY_TOKEN_BUDGET_PER_INSTANCE
-              value: {{ include "dc-website.discoverDailyTokenBudgetPerInstance" . | quote }}
+              value: {{ $dailyPerInstance | quote }}
+            {{- if not (kindIs "invalid" $hourlyBudget) }}
+            {{- $hourlyPerInstance := include "dc-website.discoverTokenBudgetPerInstance" (dict "root" . "name" "agentic.discover.hourlyTokenBudget" "value" $hourlyBudget) }}
+            {{- $daily := int64 $dailyBudget }}
+            {{- $hourly := int64 $hourlyBudget }}
+            {{- if ge $hourly $daily }}
+            {{- fail (printf "Invalid agentic.discover.hourlyTokenBudget %d: must be strictly less than agentic.discover.dailyTokenBudget (%d)" $hourly $daily) }}
+            {{- end }}
+            {{- $replicas := int64 .Values.agentic.replicas }}
+            {{- $clusters := int64 .Values.agentic.clusterCount }}
+            {{- $totalInstances := mul $replicas $clusters }}
+            {{- if ge (div $hourly $totalInstances) (div $daily $totalInstances) }}
+            {{- fail (printf "Invalid agentic.discover.hourlyTokenBudget %d: per-instance cap (%s) must be strictly less than daily per-instance cap (%s) after floor division across %d instance(s) (%d replicas * %d clusters)" $hourly $hourlyPerInstance $dailyPerInstance $totalInstances $replicas $clusters) }}
+            {{- end }}
+            - name: HOURLY_TOKEN_BUDGET_PER_INSTANCE
+              value: {{ $hourlyPerInstance | quote }}
+            {{- end }}
             {{- with .Values.agentic.discover.webComponentUrl }}
             - name: DC_WEB_COMPONENT_URL
               value: {{ . | quote }}

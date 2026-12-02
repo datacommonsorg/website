@@ -511,7 +511,7 @@ function warn_agentic_cluster_count_mismatch {
   local configured_count
   configured_count=$(get_helm_value '.agentic.clusterCount // ""')
   if [[ $AGENTIC_ENABLED == "true" && -n $configured_count && $configured_count != "null" && $configured_count != "$total_clusters" ]]; then
-    echo "Warning: agentic.clusterCount in $CONFIG_YAML is $configured_count, but discovered $total_clusters Fleet member cluster(s) matching '${CLUSTER_PREFIX}-*' in $PROJECT_ID (dailyTokenBudget per-pod math assumes $configured_count cluster(s))." >&2
+    echo "Warning: agentic.clusterCount in $CONFIG_YAML is $configured_count, but discovered $total_clusters Fleet member cluster(s) matching '${CLUSTER_PREFIX}-*' in $PROJECT_ID (dailyTokenBudget/hourlyTokenBudget per-pod math assumes $configured_count cluster(s))." >&2
   fi
 }
 

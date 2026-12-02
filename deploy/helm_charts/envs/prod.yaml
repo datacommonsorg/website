@@ -96,5 +96,8 @@ agentic:
     debugReport: "off"
     modelArmorTemplateId: "discover-prod"
     configBucket: "datcom-website-prod-discover-config"
-    # Environment-wide daily Gemini token cap (1.2B/day = 120M/pod across 5 pods x 2 clusters; 50M/hr x 24h).
-    dailyTokenBudget: 1200000000
+    # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
+    # - 24h: 300M = 30M/pod across 5 pods x 2 clusters
+    # - 1h: 50M = 5M/pod across 5 pods x 2 clusters
+    dailyTokenBudget: 300000000
+    hourlyTokenBudget: 50000000
