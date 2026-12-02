@@ -121,10 +121,6 @@ const config = {
       __dirname + "/js/apps/data_overview/main.ts",
       __dirname + "/css/data_overview.scss",
     ],
-    disaster_dashboard: [
-      __dirname + "/js/apps/disaster_dashboard/main.ts",
-      __dirname + "/css/disaster_dashboard.scss",
-    ],
     event: [
       __dirname + "/js/apps/event/main.ts",
       __dirname + "/css/event.scss",

@@ -49,7 +49,6 @@ import server.lib.nl.fulfillment.fulfiller as fulfillment
 import server.lib.nl.fulfillment.utils as futils
 from server.lib.translator import detect_lang_and_translate
 from server.lib.translator import translate_page_config
-from server.lib.util import get_nl_disaster_config
 from server.routes.explore import helpers
 import server.services.bigtable as bt
 from shared.lib.constants import EN_LANG_CODE
@@ -288,13 +287,8 @@ def update_insight_ctx_for_chart_fulfill(request: Dict,
 #
 def fulfill_with_chart_config(utterance: nl_utterance.Utterance,
                               debug_logs: Dict) -> Dict:
-  disaster_config = current_app.config['NL_DISASTER_CONFIG']
-  if current_app.config['LOCAL']:
-    # Reload configs for faster local iteration.
-    disaster_config = get_nl_disaster_config()
-
   cb_config = builder_base.Config(
-      event_config=disaster_config,
+      event_config=None,
       sv_chart_titles=current_app.config['NL_CHART_TITLES'],
       nopc_vars=current_app.config['NOPC_VARS'],
       sdg_percent_vars=set())

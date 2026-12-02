@@ -40,7 +40,6 @@ import server.lib.nl.explore.fulfiller_bridge as nl_fulfillment
 from server.lib.nl.explore.params import Clients
 from server.lib.nl.explore.params import DCNames
 from server.lib.nl.explore.params import Params
-from server.lib.util import get_nl_disaster_config
 from server.lib.util import post_body_cache_key
 from server.routes import TIMEOUT
 from server.routes.explore import helpers
@@ -222,13 +221,8 @@ def page_overview():
 #
 def _fulfill_with_chart_config(utterance: nl_utterance.Utterance,
                                debug_logs: Dict) -> Dict:
-  disaster_config = current_app.config['NL_DISASTER_CONFIG']
-  if current_app.config['LOCAL']:
-    # Reload configs for faster local iteration.
-    disaster_config = get_nl_disaster_config()
-
   cb_config = config_builder.Config(
-      event_config=disaster_config,
+      event_config=None,
       sv_chart_titles=current_app.config['NL_CHART_TITLES'],
       nopc_vars=current_app.config['NOPC_VARS'],
       sdg_percent_vars=current_app.config['SDG_PERCENT_VARS'])

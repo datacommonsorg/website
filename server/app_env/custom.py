@@ -22,7 +22,6 @@ class Config(_base.Config):
   OVERRIDE_CSS_PATH = '/custom_dc/custom/overrides.css'
   LOGO_PATH = "/custom_dc/custom/logo.svg"
   MIN_STAT_VAR_GEO_COVERAGE = 1
-  SHOW_DISASTER = False
   USE_LLM = False
   USE_MEMCACHE = False
 
