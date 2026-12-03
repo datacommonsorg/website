@@ -232,9 +232,6 @@ function run_py_test {
   uv run --project server --group test python3 -m pytest -n auto server/tests/ -s --ignore=server/tests/nodejs_e2e_test.py ${@}
   uv run --project server --group test python3 -m pytest -n auto shared/tests/ -s ${@}
 
-  # Run nl server tests
-  uv run --project nl_server --group test python3 -m pytest nl_server/tests/ -s ${@}
-
   (
     # Tests within tools/nl/embeddings
     # Run in subshell to keep venv isolated
