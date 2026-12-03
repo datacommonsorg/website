@@ -157,21 +157,27 @@ Each `discover` pod receives `DAILY_TOKEN_BUDGET_PER_INSTANCE = floor(dailyToken
 
 - **Adjust or disable out-of-band (restarts pods and resets in-memory rolling counters and threshold cooldown timers to `0`):** Run against **every** regional cluster in the environment (overwritten by the next Cloud Deploy release unless also updated in `deploy/helm_charts/envs/<ENV>.yaml`). Pass both variables in a single `kubectl set env` call when updating both caps to avoid double rolling restarts and transient `HOURLY >= DAILY` startup warnings; omit either variable to adjust or disable only one cap:
 
-  ```bash
-  for REGION in <REGIONS>; do
-    gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+  - **Raise or lower per-pod cap(s)** (must be positive integers; keep `HOURLY < DAILY` when both are set):
 
-    # Raise or lower the per-pod cap(s) (must be positive integers; keep HOURLY < DAILY when both are set; omit either var to update only one)
-    kubectl set env deployment/website-agentic-apps -n website -c discover \
-      DAILY_TOKEN_BUDGET_PER_INSTANCE=<DAILY_TOKENS_PER_POD> \
-      HOURLY_TOKEN_BUDGET_PER_INSTANCE=<HOURLY_TOKENS_PER_POD>
+    ```bash
+    for REGION in <REGIONS>; do
+      gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+      kubectl set env deployment/website-agentic-apps -n website -c discover \
+        DAILY_TOKEN_BUDGET_PER_INSTANCE=<DAILY_TOKENS_PER_POD> \
+        HOURLY_TOKEN_BUDGET_PER_INSTANCE=<HOURLY_TOKENS_PER_POD>
+    done
+    ```
 
-    # Disable token-budget enforcement (do NOT set "=0", which fails startup validation and crash-loops pods; omit either var to disable only one)
-    kubectl set env deployment/website-agentic-apps -n website -c discover \
-      DAILY_TOKEN_BUDGET_PER_INSTANCE- \
-      HOURLY_TOKEN_BUDGET_PER_INSTANCE-
-  done
-  ```
+  - **Disable token-budget enforcement** (do **not** set `=0`, which fails startup validation and crash-loops pods):
+
+    ```bash
+    for REGION in <REGIONS>; do
+      gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+      kubectl set env deployment/website-agentic-apps -n website -c discover \
+        DAILY_TOKEN_BUDGET_PER_INSTANCE- \
+        HOURLY_TOKEN_BUDGET_PER_INSTANCE-
+    done
+    ```
 
 - **Out-of-band scaling:** Manually increasing replicas (`kubectl scale`) or adding a cluster does **not** recalculate `DAILY_TOKEN_BUDGET_PER_INSTANCE` or `HOURLY_TOKEN_BUDGET_PER_INSTANCE` on running pods, which temporarily multiplies the effective environment cap(s) until `agentic.replicas` / `agentic.clusterCount` are updated in `deploy/helm_charts/envs/<ENV>.yaml` and redeployed.
 
