@@ -27,29 +27,35 @@ class _ExplodingResult:
   SECRET_BODY = "very-large-or-sensitive-response-body"
 
   def get_json(self):
+    """Simulates a response whose JSON cannot be read."""
     raise ValueError("boom")
 
   def __repr__(self):
-    return self.SECRET_BODY
+    return _ExplodingResult.SECRET_BODY
 
 
 class TestLogMixerResponseId(unittest.TestCase):
+  """Tests for server.lib.cache.log_mixer_response_id."""
 
   def setUp(self):
-    patcher = mock.patch.object(lib_cache,
-                                'cfg',
-                                mock.Mock(**{LOG_CACHED_MIXER_RESPONSE_USAGE: True}),
-                                create=True)
+    patcher = mock.patch.object(
+        lib_cache,
+        'cfg',
+        mock.Mock(**{LOG_CACHED_MIXER_RESPONSE_USAGE: True}),
+        create=True)
     patcher.start()
     self.addCleanup(patcher.stop)
 
   def test_logs_response_ids(self):
+    """Response IDs are logged as JSON so the log sink filter still matches."""
     with self.assertLogs(lib_cache.logger, level='INFO') as logs:
-      lib_cache.log_mixer_response_id({MIXER_RESPONSE_ID_FIELD: ['id-1', 'id-2']})
+      lib_cache.log_mixer_response_id(
+          {MIXER_RESPONSE_ID_FIELD: ['id-1', 'id-2']})
     payload = json.loads(logs.records[0].getMessage())
     self.assertEqual(payload[MIXER_RESPONSE_ID_FIELD], ['id-1', 'id-2'])
 
   def test_error_path_does_not_log_result_body(self):
+    """On failure, only the result type and error are logged, not the body."""
     with self.assertLogs(lib_cache.logger, level='INFO') as logs:
       lib_cache.log_mixer_response_id(_ExplodingResult())
     message = logs.records[0].getMessage()
