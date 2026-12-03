@@ -99,42 +99,48 @@ Expects a dict with "name" (values path for error messages) and "value".
 {{- end -}}
 
 {{/*
-Validate an optional GCS directory holding Discover runtime configuration
-(agent-config.json and optional prompts/*.md overrides), formatted as
-"<bucket>" or "<bucket>/<prefix>" with no URI scheme, leading/trailing "/",
-empty segments ("//"), "."/".." traversal, query/fragment/whitespace, or
-".json" object filename suffix.
+Validate a GCS bucket name: 3-222 chars of [a-z0-9._-], starting and ending
+with [a-z0-9], with 1-63 char dot-separated labels (caps dotless buckets at 63
+chars and rejects consecutive dots).
+Expects a dict with "name" (values path) and "value" (bucket string).
+*/}}
+{{- define "dc-website.validateGcsBucketName" -}}
+{{- $bucket := .value -}}
+{{- $validShape := regexMatch "^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$" $bucket -}}
+{{- $validLabels := regexMatch "^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})*$" $bucket -}}
+{{- if not (and $validShape $validLabels) -}}
+  {{- fail (printf "Invalid %s: bucket %q must be 3-222 chars of [a-z0-9._-], start/end with [a-z0-9], with 1-63 char dot-separated labels" .name $bucket) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate an optional GCS directory ("<bucket>" or "<bucket>/<prefix>") holding
+Discover runtime config (agent-config.json and optional prompts/*.md).
 Expects a dict with "name" (values path for error messages) and "value".
 */}}
 {{- define "dc-website.validateConfigGcsDir" -}}
 {{- $name := .name -}}
 {{- $dir := .value -}}
-{{- if not (kindIs "invalid" $dir) -}}
-  {{- $err := printf "Invalid %s %#v: must be '<bucket>' or '<bucket>/<prefix>' with no URI scheme ('://'), leading/trailing '/', '//', '.'/'..' segments, whitespace, '?', '#', or '\\'" $name $dir -}}
-  {{- if not (kindIs "string" $dir) -}}
-    {{- fail $err -}}
-  {{- else if $dir -}}
-    {{- if or (contains "://" $dir) (hasPrefix "/" $dir) (hasSuffix "/" $dir) (contains "//" $dir) (regexMatch "[\\s?#\\\\]" $dir) -}}
-      {{- fail $err -}}
-    {{- end -}}
-    {{- if hasSuffix ".json" (lower $dir) -}}
-      {{- fail (printf "Invalid %s %q: must be a GCS directory ('<bucket>' or '<bucket>/<prefix>'), not a .json object path" $name $dir) -}}
-    {{- end -}}
-    {{- $segments := splitList "/" $dir -}}
-    {{- $bucket := first $segments -}}
-    {{- if not (regexMatch "^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$" $bucket) -}}
-      {{- fail (printf "Invalid %s %q: bucket segment %q must be a valid GCS bucket name" $name $dir $bucket) -}}
-    {{- end -}}
-    {{- range (splitList "." $bucket) -}}
-      {{- if or (eq . "") (gt (len .) 63) -}}
-        {{- fail (printf "Invalid %s %q: bucket segment %q must have 1-63 char dot-separated components (and <=63 chars without dots)" $name $dir $bucket) -}}
-      {{- end -}}
-    {{- end -}}
-    {{- range $segments -}}
-      {{- if or (eq . ".") (eq . "..") -}}
-        {{- fail $err -}}
-      {{- end -}}
-    {{- end -}}
+{{- if and (not (kindIs "invalid" $dir)) (not (kindIs "string" $dir)) -}}
+  {{- fail (printf "Invalid %s %#v: must be a string" $name $dir) -}}
+{{- end -}}
+{{- if $dir -}}
+  {{- if contains "://" $dir -}}
+    {{- fail (printf "Invalid %s %q: omit the URI scheme (e.g. 'gs://')" $name $dir) -}}
+  {{- end -}}
+  {{- if or (hasPrefix "/" $dir) (hasSuffix "/" $dir) (contains "//" $dir) -}}
+    {{- fail (printf "Invalid %s %q: must not have leading, trailing, or consecutive '/'" $name $dir) -}}
+  {{- end -}}
+  {{- if regexMatch "[\\s?#\\\\]" $dir -}}
+    {{- fail (printf "Invalid %s %q: must not contain whitespace, '?', '#', or '\\'" $name $dir) -}}
+  {{- end -}}
+  {{- if hasSuffix ".json" (lower $dir) -}}
+    {{- fail (printf "Invalid %s %q: pass a directory prefix, not a .json object path" $name $dir) -}}
+  {{- end -}}
+  {{- $segments := splitList "/" $dir -}}
+  {{- include "dc-website.validateGcsBucketName" (dict "name" $name "value" (first $segments)) -}}
+  {{- if or (has "." $segments) (has ".." $segments) -}}
+    {{- fail (printf "Invalid %s %q: must not contain '.' or '..' path segments" $name $dir) -}}
   {{- end -}}
 {{- end -}}
 {{- end -}}
