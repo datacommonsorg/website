@@ -107,25 +107,31 @@ empty segments ("//"), "."/".." traversal, query/fragment/whitespace, or
 Expects a dict with "name" (values path for error messages) and "value".
 */}}
 {{- define "dc-website.validateConfigGcsDir" -}}
+{{- $name := .name -}}
 {{- $dir := .value -}}
 {{- if not (kindIs "invalid" $dir) -}}
-  {{- $err := printf "Invalid %s %#v: must be '<bucket>' or '<bucket>/<prefix>' with no URI scheme ('://'), leading/trailing '/', '//', '..', whitespace, '?', '#', or '\\'" .name $dir -}}
+  {{- $err := printf "Invalid %s %#v: must be '<bucket>' or '<bucket>/<prefix>' with no URI scheme ('://'), leading/trailing '/', '//', '.'/'..' segments, whitespace, '?', '#', or '\\'" $name $dir -}}
   {{- if not (kindIs "string" $dir) -}}
     {{- fail $err -}}
   {{- else if $dir -}}
-    {{- if or (contains "://" $dir) (hasPrefix "/" $dir) (hasSuffix "/" $dir) (contains "//" $dir) (contains ".." $dir) (regexMatch "[\\s?#\\\\]" $dir) -}}
+    {{- if or (contains "://" $dir) (hasPrefix "/" $dir) (hasSuffix "/" $dir) (contains "//" $dir) (regexMatch "[\\s?#\\\\]" $dir) -}}
       {{- fail $err -}}
     {{- end -}}
     {{- if hasSuffix ".json" (lower $dir) -}}
-      {{- fail (printf "Invalid %s %q: must be a GCS directory ('<bucket>' or '<bucket>/<prefix>'), not a .json object path" .name $dir) -}}
+      {{- fail (printf "Invalid %s %q: must be a GCS directory ('<bucket>' or '<bucket>/<prefix>'), not a .json object path" $name $dir) -}}
     {{- end -}}
     {{- $segments := splitList "/" $dir -}}
     {{- $bucket := first $segments -}}
     {{- if not (regexMatch "^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$" $bucket) -}}
-      {{- fail (printf "Invalid %s %q: bucket segment %q must be a valid GCS bucket name" .name $dir $bucket) -}}
+      {{- fail (printf "Invalid %s %q: bucket segment %q must be a valid GCS bucket name" $name $dir $bucket) -}}
+    {{- end -}}
+    {{- range (splitList "." $bucket) -}}
+      {{- if or (eq . "") (gt (len .) 63) -}}
+        {{- fail (printf "Invalid %s %q: bucket segment %q must have 1-63 char dot-separated components (and <=63 chars without dots)" $name $dir $bucket) -}}
+      {{- end -}}
     {{- end -}}
     {{- range $segments -}}
-      {{- if or (eq . "") (eq . ".") (eq . "..") -}}
+      {{- if or (eq . ".") (eq . "..") -}}
         {{- fail $err -}}
       {{- end -}}
     {{- end -}}
