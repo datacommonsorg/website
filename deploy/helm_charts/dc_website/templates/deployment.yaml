@@ -295,13 +295,15 @@ spec:
               {{- else }}
               value: ""
               {{- end }}
+            {{- if .Values.agentic.discover.configBucket }}
+            {{- fail "Invalid agentic.discover.configBucket: renamed to agentic.discover.configGcsDir ('<bucket>' or '<bucket>/<prefix>' without 'gs://' or a trailing '/')" }}
+            {{- end }}
+            {{- $configGcsDir := .Values.agentic.discover.configGcsDir }}
+            {{- include "dc-website.validateConfigGcsDir" (dict "name" "agentic.discover.configGcsDir" "value" $configGcsDir) }}
             - name: CONFIG_URL
-              {{- if .Values.agentic.discover.configBucket }}
-              {{- if contains "/" .Values.agentic.discover.configBucket }}
-              {{- fail (printf "Invalid agentic.discover.configBucket %q: must be a bucket name without gs:// or '/'" .Values.agentic.discover.configBucket) }}
-              {{- end }}
+              {{- if $configGcsDir }}
               # Object name must match DISCOVER_CONFIG_OBJECT in gke/setup_agentic.sh.
-              value: {{ printf "https://storage.googleapis.com/%s/agent-config.json" .Values.agentic.discover.configBucket | quote }}
+              value: {{ printf "https://storage.googleapis.com/%s/agent-config.json" $configGcsDir | quote }}
               {{- else }}
               value: ""
               {{- end }}
