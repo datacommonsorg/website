@@ -217,7 +217,9 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: ""
-    configBucket: ""
+    # GCS directory ("<bucket>" or "<bucket>/<prefix>", no scheme or trailing "/")
+    # holding agent-config.json and optional prompts/*.md overrides.
+    configGcsDir: ""
     # Environment-wide daily Gemini token cap across all clusters and replicas,
     # split evenly by (agentic.replicas * agentic.clusterCount) into each pod's
     # DAILY_TOKEN_BUDGET_PER_INSTANCE using integer floor division. Required
