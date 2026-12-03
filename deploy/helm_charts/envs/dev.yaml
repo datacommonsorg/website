@@ -127,4 +127,4 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: "discover-dev"
-    configBucket: "datcom-website-dev-discover-config"
+    configGcsDir: "datcom-website-dev-resources/discover-configs"

@@ -136,7 +136,7 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: "discover-autopush"
-    configBucket: "datcom-website-autopush-discover-config"
+    configGcsDir: "datcom-website-autopush-resources/discover-configs"
     # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
     # - 24h: 200M = 100M/pod across 2 pods in 1 cluster
     # - 1h: 50M = 25M/pod across 2 pods in 1 cluster

@@ -95,7 +95,7 @@ agentic:
   discover:
     debugReport: "off"
     modelArmorTemplateId: "discover-prod"
-    configBucket: "datcom-website-prod-discover-config"
+    configGcsDir: "datcom-website-prod-resources/discover-configs"
     # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
     # - 24h: 300M = 30M/pod across 5 pods x 2 clusters
     # - 1h: 50M = 5M/pod across 5 pods x 2 clusters
