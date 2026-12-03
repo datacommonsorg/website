@@ -24,14 +24,14 @@ from shared.lib.constants import MIXER_RESPONSE_ID_FIELD
 class _ExplodingResult:
   """A result whose get_json() raises, to exercise the error path."""
 
-  SECRET_BODY = "very-large-or-sensitive-response-body"
+  BODY_MARKER = "cached-response-body-marker"
 
   def get_json(self):
     """Simulates a response whose JSON cannot be read."""
     raise ValueError("boom")
 
   def __repr__(self):
-    return _ExplodingResult.SECRET_BODY
+    return _ExplodingResult.BODY_MARKER
 
 
 class TestLogMixerResponseId(unittest.TestCase):
@@ -61,7 +61,7 @@ class TestLogMixerResponseId(unittest.TestCase):
     message = logs.records[0].getMessage()
     self.assertIn('_ExplodingResult', message)
     self.assertIn('boom', message)
-    self.assertNotIn(_ExplodingResult.SECRET_BODY, message)
+    self.assertNotIn(_ExplodingResult.BODY_MARKER, message)
 
 
 if __name__ == '__main__':
