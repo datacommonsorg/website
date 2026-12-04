@@ -119,47 +119,6 @@
             ],
             "denom": "Count_Person",
             "title": "High School Students"
-          },
-          {
-            "columns": [
-              {
-                "tiles": [
-                  {
-                    "rankingTileSpec": {
-                      "rankingCount": 10,
-                      "showHighestLowest": true
-                    },
-                    "statVarKey": [
-                      "Count_Student_HighSchool"
-                    ],
-                    "title": "Students in High School in Public Schools of Colorado (${date})",
-                    "type": "RANKING"
-                  }
-                ]
-              }
-            ],
-            "denom": "Count_Person",
-            "title": "Students in High School in Public Schools of Colorado"
-          },
-          {
-            "columns": [
-              {
-                "tiles": [
-                  {
-                    "rankingTileSpec": {
-                      "rankingCount": 10,
-                      "showHighestLowest": true
-                    },
-                    "statVarKey": [
-                      "Percent_Student_AsAFractionOf_Count_Teacher"
-                    ],
-                    "title": "Student-Teacher Ratio in Public Schools of Colorado (${date})",
-                    "type": "RANKING"
-                  }
-                ]
-              }
-            ],
-            "title": "Student-Teacher Ratio in Public Schools of Colorado"
           }
         ],
         "statVarSpec": {
@@ -178,23 +137,11 @@
           "Count_Person_DetailedPrimarySchool": {
             "name": "Elementary School Students",
             "statVar": "Count_Person_DetailedPrimarySchool"
-          },
-          "Count_Student_HighSchool": {
-            "name": "Students in High School",
-            "statVar": "Count_Student_HighSchool"
-          },
-          "Percent_Student_AsAFractionOf_Count_Teacher": {
-            "name": "Student-Teacher Ratio",
-            "statVar": "Percent_Student_AsAFractionOf_Count_Teacher",
-            "unit": "%"
           }
         }
       }
     ],
     "metadata": {
-      "containedPlaceTypes": {
-        "State": "PublicSchool"
-      },
       "placeDcid": [
         "geoId/08"
       ]
