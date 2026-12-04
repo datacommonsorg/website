@@ -3,6 +3,9 @@
 # Use the official Python 3.12 image as a base
 FROM python:3.12-slim-bookworm
 
+# Pick up Debian security fixes not yet in the base image
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+
 # Set the working directory in the container
 WORKDIR /app
 
@@ -15,6 +18,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy your application code into the container
 # This copies everything from your local directory into /app in the container
 COPY . .
+
+# Run as an unprivileged user. It owns /app (not the code in it) because
+# compact mode writes a temporary file to the working directory.
+RUN useradd --create-home --uid 10001 app && chown app /app
+USER 10001
 
 # Cloud Run Jobs do not need to listen on a port or expose one.
 # They simply run the specified command to completion.
