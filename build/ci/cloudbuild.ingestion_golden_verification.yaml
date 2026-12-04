@@ -15,41 +15,39 @@
 # Clears staging mixer cache, runs golden tests in update mode, and opens a PR
 # with a diff summary if golden diffs are detected.
 # Used by the `ingestion-golden-verification` Cloud Build trigger in `datcom-ci`.
+availableSecrets:
+  secretManager:
+    - env: ghsecret
+      versionName: projects/$PROJECT_ID/secrets/GH_PAT/versions/latest
+options:
+  machineType: E2_HIGHCPU_32
 steps:
-  - id: init-mixer-submodule
-    name: gcr.io/cloud-builders/git
-    args:
+  - args:
       - submodule
       - update
       - --init
       - --depth
-      - "1"
+      - '1'
       - mixer
-
-  - id: clear-staging-mixer-cache
-    name: gcr.io/datcom-ci/datacommons-script-runner:latest
-    entrypoint: bash
-    args:
+    id: init-mixer-submodule
+    name: gcr.io/cloud-builders/git
+  - args:
       - tools/clearcache/run.sh
       - mixer
       - staging
-
-  - id: run-golden-tests
-    name: python:3.11.3
-    entrypoint: /bin/sh
-    args:
+    entrypoint: bash
+    id: clear-staging-mixer-cache
+    name: gcr.io/datcom-ci/datacommons-script-runner:latest
+  - args:
       - -c
       - |
         pip install uv
         ./run_test.sh --explore -g || true
         ./run_test.sh --nl -g || true
-
-  - id: create-pr-and-summary
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
-    secretEnv:
-      - ghsecret
-    args:
+    entrypoint: /bin/sh
+    id: run-golden-tests
+    name: python:3.11.3
+  - args:
       - -c
       - |
         apt-get update && apt-get install -y git gh jq
@@ -109,12 +107,12 @@ steps:
         echo "Uploading diff_summary.json to gs://${_DIFF_BUCKET}/golden_diffs/${BUILD_ID}/diff_summary.json..."
         gcloud storage cp /workspace/diff_summary.json "gs://${_DIFF_BUCKET}/golden_diffs/${BUILD_ID}/diff_summary.json" || true
         cat /workspace/diff_summary.json
-
-availableSecrets:
-  secretManager:
-    - versionName: projects/$PROJECT_ID/secrets/GH_PAT/versions/latest
-      env: ghsecret
-
+    entrypoint: bash
+    id: create-pr-and-summary
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    secretEnv:
+      - ghsecret
+timeout: 2400s
 substitutions:
   _DIFF_BUCKET: datcom-ci-test
   _GITHUB_AUTHOR: datacommons-robot-author
@@ -122,8 +120,3 @@ substitutions:
   _GITHUB_ORG: datacommonsorg
   _GITHUB_REPO: website
   _PR_REVIEWER: datacommonsorg/website-reviewers
-
-options:
-  machineType: E2_HIGHCPU_32
-
-timeout: 2400s
