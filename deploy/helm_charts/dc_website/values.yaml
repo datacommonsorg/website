@@ -181,7 +181,8 @@ agentic:
   # 1 for single-cluster envs like autopush/staging, 2 for multi-cluster prod
   # deploying to website-prod-central and website-prod-west). Required (no
   # default) when agentic.enabled and agentic.discover.enabled are true so
-  # multi-cluster environments cannot accidentally multiply their daily cap.
+  # multi-cluster environments cannot accidentally multiply their daily or
+  # hourly token caps.
   clusterCount:
   nodePool:
   mcpServerUrl: "https://api.datacommons.org/mcp/v1"
@@ -220,13 +221,23 @@ agentic:
     # GCS directory ("<bucket>" or "<bucket>/<prefix>", no scheme or trailing "/")
     # holding agent-config.json and optional prompts/*.md overrides.
     configGcsDir: ""
-    # Environment-wide daily Gemini token cap across all clusters and replicas,
-    # split evenly by (agentic.replicas * agentic.clusterCount) into each pod's
+    # Environment-wide rolling 24-hour Gemini token cap (1,440 x 1-min
+    # monotonic ring buffer per pod) across all clusters and replicas, split
+    # evenly by (agentic.replicas * agentic.clusterCount) into each pod's
     # DAILY_TOKEN_BUDGET_PER_INSTANCE using integer floor division. Required
     # (no default) when agentic.enabled and agentic.discover.enabled are true.
     # Re-size whenever changing Gemini models or thinking levels in
     # agent-config.json.
     dailyTokenBudget:
+    # Optional environment-wide rolling 1-hour Gemini token cap (60 x 1-min
+    # monotonic ring buffer per pod) across all clusters and replicas, split
+    # evenly by (agentic.replicas * agentic.clusterCount) into each pod's
+    # HOURLY_TOKEN_BUDGET_PER_INSTANCE using integer floor division. When
+    # omitted or null, HOURLY_TOKEN_BUDGET_PER_INSTANCE is omitted and only the
+    # daily cap applies. When set, must be an unquoted positive integer
+    # strictly less than dailyTokenBudget (and its floor-divided per-pod cap
+    # must be strictly less than DAILY_TOKEN_BUDGET_PER_INSTANCE).
+    hourlyTokenBudget:
     # Chart script URL and data origin. When empty, the variables are omitted
     # so the image's datacommons.org defaults apply.
     webComponentUrl: ""

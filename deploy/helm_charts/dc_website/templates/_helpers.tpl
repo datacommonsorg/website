@@ -207,25 +207,27 @@ Expects a dict with "name" (values path for error messages) and "value".
 {{- end }}
 
 {{/*
-Compute DAILY_TOKEN_BUDGET_PER_INSTANCE for each Discover pod by splitting the
-environment-wide daily Gemini token budget evenly across all pods in all
-deployed clusters (agentic.replicas * agentic.clusterCount), using integer floor
-division so the sum across all pods never exceeds the environment cap.
+Compute a per-pod Gemini token budget for each Discover pod by splitting an
+environment-wide budget evenly across all pods in all deployed clusters
+(agentic.replicas * agentic.clusterCount), using integer floor division so the
+sum across all pods never exceeds the environment cap.
+Expects a dict with "root" (chart root context), "name" (values path for error
+messages), and "value" (raw Helm value).
 Returns a plain integer string (not scientific notation).
 */}}
-{{- define "dc-website.discoverDailyTokenBudgetPerInstance" -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.discover.dailyTokenBudget" "value" .Values.agentic.discover.dailyTokenBudget) -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.clusterCount" "value" .Values.agentic.clusterCount) -}}
-{{- $budget := int64 .Values.agentic.discover.dailyTokenBudget -}}
-{{- $replicas := int64 .Values.agentic.replicas -}}
-{{- $clusters := int64 .Values.agentic.clusterCount -}}
+{{- define "dc-website.discoverTokenBudgetPerInstance" -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" .name "value" .value) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .root.Values.agentic.replicas) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.clusterCount" "value" .root.Values.agentic.clusterCount) -}}
+{{- $budget := int64 .value -}}
+{{- $replicas := int64 .root.Values.agentic.replicas -}}
+{{- $clusters := int64 .root.Values.agentic.clusterCount -}}
 {{- $totalInstances := mul $replicas $clusters -}}
 {{- if or (le $totalInstances 0) (ne (div $totalInstances $replicas) $clusters) -}}
   {{- fail (printf "Invalid agentic instance count (%d replicas * %d clusters): overflow" $replicas $clusters) -}}
 {{- end -}}
 {{- if lt $budget $totalInstances -}}
-  {{- fail (printf "Invalid agentic.discover.dailyTokenBudget %d: must be >= total instances (%d = %d replicas * %d clusters)" $budget $totalInstances $replicas $clusters) -}}
+  {{- fail (printf "Invalid %s %d: must be >= total instances (%d = %d replicas * %d clusters)" .name $budget $totalInstances $replicas $clusters) -}}
 {{- end -}}
 {{- printf "%d" (div $budget $totalInstances) -}}
 {{- end }}
