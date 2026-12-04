@@ -36,6 +36,10 @@ You need to be authenticated with the Google Cloud SDK to run the scripts, espec
     ```bash
     gcloud config set project datcom-nl
     ```
+3.  `trigger_nl_metadata_job.py` calls the Cloud Run API with Application Default Credentials:
+    ```bash
+    gcloud auth application-default login
+    ```
 
 ## Running the Script
 

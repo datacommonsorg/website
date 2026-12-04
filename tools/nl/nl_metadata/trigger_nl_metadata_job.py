@@ -43,7 +43,7 @@ GCP_PROJECT_ID = "datcom-nl"
 GCS_JOB_NAME = "stat-var-metadata-generator"
 GCS_REGION = "us-central1"
 RUN_JOB_URL = f"https://run.googleapis.com/v2/projects/{GCP_PROJECT_ID}/locations/{GCS_REGION}/jobs/{GCS_JOB_NAME}:run"
-DEFAULT_GEMINI_SECRET_PREFIX = "GEMINI_API_KEY_"
+DEFAULT_GEMINI_KEY_NAME_PREFIX = "GEMINI_API_KEY_"
 DEFAULT_NUM_PARTITIONS = 6
 REQUEST_TIMEOUT_SECONDS = 60
 
@@ -100,7 +100,7 @@ def extract_args() -> argparse.Namespace:
       "--geminiSecretPrefix",
       help="Prefix of the Secret Manager secrets holding the Gemini API keys.",
       type=str,
-      default=DEFAULT_GEMINI_SECRET_PREFIX)
+      default=DEFAULT_GEMINI_KEY_NAME_PREFIX)
   args = parser.parse_args()
   return args
 
