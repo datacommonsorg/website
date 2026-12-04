@@ -34,7 +34,6 @@ from server.lib.nl.fulfillment.types import PopulateState
 from server.tests.lib.nl.test_utterance import COMPARISON_UTTR
 from server.tests.lib.nl.test_utterance import CONTAINED_IN_UTTR
 from server.tests.lib.nl.test_utterance import CORRELATION_UTTR
-from server.tests.lib.nl.test_utterance import EVENT_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_PLACES_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_SVS_UTTR
 from server.tests.lib.nl.test_utterance import SIMPLE_PLACE_ONLY_UTTR
@@ -644,114 +643,6 @@ RANKING_ACROSS_SVS_CONFIG = """
      }
    }
  }
-"""
-
-EVENT_CONFIG = """
- metadata {
-   place_dcid: "geoId/06"
-   event_type_spec {
-     key: "fire"
-     value {
-       id: "fire"
-       name: "Fire"
-       event_type_dcids: "WildlandFireEvent"
-       event_type_dcids: "WildfireEvent"
-       event_type_dcids: "FireEvent"
-       color: "#f9c532"
-       default_severity_filter {
-         prop: "area"
-         unit: "SquareKilometer"
-         lower_limit: 25.0
-         upper_limit: 1000.0
-         display_name: "Area"
-       }
-       end_date_prop: "endDate"
-       end_date_prop: "containmentDate"
-       end_date_prop: "controlledDate"
-     }
-   }
-   contained_place_types {
-    key: "State"
-    value: "County"
-   }
- }
- categories {
-   description: "Here is an overview of fires in Foo Place."
-   blocks {
-     columns {
-       tiles {
-         title: "Most severe fires in Foo Place"
-         type: TOP_EVENT
-         top_event_tile_spec {
-           event_type_key: "fire"
-           show_start_date: true
-         }
-       }
-     }
-     columns {
-       tiles {
-         title: "Fires in Foo Place"
-         type: DISASTER_EVENT_MAP
-         disaster_event_map_tile_spec {
-           point_event_type_key: "fire"
-         }
-       }
-     }
-     type: DISASTER_EVENT
-   }
- }
-"""
-
-# Includes just fire related stuff from Earth.textproto
-DISASTER_TEST_CONFIG = """
-metadata {
-  event_type_spec {
-    key: "fire"
-    value {
-      id: "fire"
-      name: "Fire"
-      event_type_dcids: "WildlandFireEvent"
-      event_type_dcids: "WildfireEvent"
-      event_type_dcids: "FireEvent"
-      color: "#f9c532"
-      default_severity_filter: {
-        prop: "area"
-        display_name: "Area"
-        unit: "SquareKilometer"
-        upper_limit: 1000
-        lower_limit: 25
-      }
-     end_date_prop: "endDate"
-     end_date_prop: "containmentDate"
-     end_date_prop: "controlledDate"
-    }
-  }
-}
-categories {
-  title: "Fires"
-  description: "Here is an overview of fires in Foo Place."
-  blocks {
-    type: DISASTER_EVENT
-    columns {
-      tiles {
-        type: DISASTER_EVENT_MAP
-        disaster_event_map_tile_spec: {
-          point_event_type_key: "fire"
-        }
-      }
-    }
-    columns {
-      tiles {
-        type: TOP_EVENT
-        title: "Most severe fires"
-        top_event_tile_spec {
-          event_type_key: "fire"
-          show_start_date: true
-        }
-      }
-    }
-  }
-}
 """
 
 SV_CHART_TITLES = libutil.get_nl_chart_titles()

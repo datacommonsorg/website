@@ -40,7 +40,6 @@ from server.lib.nl.fulfillment.types import ChartVars
 from server.tests.lib.nl.test_utterance import COMPARISON_UTTR
 from server.tests.lib.nl.test_utterance import CONTAINED_IN_UTTR
 from server.tests.lib.nl.test_utterance import CORRELATION_UTTR
-from server.tests.lib.nl.test_utterance import EVENT_UTTR
 from server.tests.lib.nl.test_utterance import MULTISV_CORRELATION_UTTR
 from server.tests.lib.nl.test_utterance import OVERVIEW_PLACE_ONLY_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_PLACES_UTTR
