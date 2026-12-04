@@ -45,6 +45,7 @@ GCS_REGION = "us-central1"
 RUN_JOB_URL = f"https://run.googleapis.com/v2/projects/{GCP_PROJECT_ID}/locations/{GCS_REGION}/jobs/{GCS_JOB_NAME}:run"
 DEFAULT_GEMINI_SECRET_PREFIX = "GEMINI_API_KEY_"
 DEFAULT_NUM_PARTITIONS = 6
+REQUEST_TIMEOUT_SECONDS = 60
 
 
 def extract_args() -> argparse.Namespace:
@@ -158,8 +159,7 @@ def execute_cloud_run_jobs(args: argparse.Namespace):
   else:
     total_partitions = args.numPartitions
     if total_partitions < 1:
-      print("Error: --numPartitions must be at least 1.")
-      return
+      raise ValueError("--numPartitions must be at least 1.")
 
   credentials, _ = google.auth.default(
       scopes=["https://www.googleapis.com/auth/cloud-platform"])
@@ -169,6 +169,7 @@ def execute_cloud_run_jobs(args: argparse.Namespace):
       f"🚀 Starting {total_partitions} Cloud Run job executions for '{GCS_JOB_NAME}' in '{args.runMode}' mode..."
   )
 
+  failed_partitions: list[int] = []
   for curr_partition in range(total_partitions):
     print(
         f"\n--- Starting Job Execution {curr_partition+1}/{total_partitions} (Partition {curr_partition}) ---"
@@ -188,13 +189,13 @@ def execute_cloud_run_jobs(args: argparse.Namespace):
               }
           }
       }]
-      print(f"Using Gemini API key from secret '{secret_name}'.")
 
     response = session.post(
         RUN_JOB_URL,
         json={"overrides": {
             "containerOverrides": [container_override]
-        }})
+        }},
+        timeout=REQUEST_TIMEOUT_SECONDS)
     if response.ok:
       execution = response.json().get("metadata", {}).get("name", "")
       print(
@@ -204,6 +205,11 @@ def execute_cloud_run_jobs(args: argparse.Namespace):
       print(
           f"❌ Error starting job execution {curr_partition+1}/{total_partitions}: "
           f"HTTP {response.status_code} {response.text}")
+      failed_partitions.append(curr_partition)
+
+  if failed_partitions:
+    raise RuntimeError(
+        f"Failed to start job executions for partitions: {failed_partitions}")
 
 
 if __name__ == "__main__":
