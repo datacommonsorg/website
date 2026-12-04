@@ -14,7 +14,7 @@
 
 # Clears staging mixer cache, runs golden tests in update mode, and opens a PR
 # with a diff summary if golden diffs are detected.
-# Used by the `ingestion-golden-verification` Cloud Build trigger in `datcom-ci`.
+# This is a dev helper used for manual one-offs.
 steps:
   - name: gcr.io/cloud-builders/git
     args:
