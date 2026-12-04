@@ -45,3 +45,7 @@ steps:
       - '--project=datcom-nl'
     wait_for:
       - PUSH
+
+options:
+  # Required when the trigger runs as a user-managed service account.
+  logging: CLOUD_LOGGING_ONLY

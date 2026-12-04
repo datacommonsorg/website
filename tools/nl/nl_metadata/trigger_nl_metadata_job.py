@@ -13,7 +13,12 @@
 # limitations under the License.
 """
 This script triggers the 'stat-var-metadata-generator' Cloud Run job.
-It supports multiple run modes for the metadata generation script and can trigger partitioned jobs based on a list of Gemini API keys from the .env file.
+It supports multiple run modes for the metadata generation script and can trigger partitioned jobs,
+one per Gemini API key stored in Secret Manager (GEMINI_API_KEY_1, GEMINI_API_KEY_2, ...).
+
+API keys are never passed by value: each execution references its Gemini key secret by name, and the
+job's service account resolves it at runtime. DC_API_KEY and the default GEMINI_API_KEY are mounted
+from Secret Manager on the job itself.
 
 SUPPORTED MODES:
 - bigquery: Full metadata generation from BigQuery.
@@ -21,9 +26,8 @@ SUPPORTED MODES:
 - retry_failures: Reprocesses SVs from a previous failed run.
 - compact: Merges all .jsonl files in a GCS folder into one.
 
-Before running, ensure you are authenticated with gcloud:
-1. gcloud auth login
-2. gcloud config set project datcom-nl
+Before running, ensure you are authenticated with Application Default Credentials:
+1. gcloud auth application-default login
 
 Then, run this script with the desired --runMode and other flags.
 Example:
@@ -31,16 +35,16 @@ python3 ./trigger_nl_metadata_job.py --runMode=bigquery_diffs --gcsFolder=my_fol
 """
 
 import argparse
-import os
-import subprocess
 
-from dotenv import load_dotenv
+import google.auth
+from google.auth.transport.requests import AuthorizedSession
 
+GCP_PROJECT_ID = "datcom-nl"
 GCS_JOB_NAME = "stat-var-metadata-generator"
 GCS_REGION = "us-central1"
-DOTENV_FILE_PATH = "tools/nl/nl_metadata/.env"
-
-load_dotenv(dotenv_path=DOTENV_FILE_PATH)
+RUN_JOB_URL = f"https://run.googleapis.com/v2/projects/{GCP_PROJECT_ID}/locations/{GCS_REGION}/jobs/{GCS_JOB_NAME}:run"
+DEFAULT_GEMINI_SECRET_PREFIX = "GEMINI_API_KEY_"
+DEFAULT_NUM_PARTITIONS = 6
 
 
 def extract_args() -> argparse.Namespace:
@@ -85,97 +89,122 @@ def extract_args() -> argparse.Namespace:
                       choices=["English", "French", "Spanish"],
                       type=str,
                       default="English")
+  parser.add_argument(
+      "--numPartitions",
+      help=
+      "Number of partitioned executions to trigger. Partition i uses the Gemini key in secret <geminiSecretPrefix><i+1>.",
+      type=int,
+      default=DEFAULT_NUM_PARTITIONS)
+  parser.add_argument(
+      "--geminiSecretPrefix",
+      help="Prefix of the Secret Manager secrets holding the Gemini API keys.",
+      type=str,
+      default=DEFAULT_GEMINI_SECRET_PREFIX)
   args = parser.parse_args()
   return args
 
 
-def execute_cloud_run_jobs(api_keys: list[str], args: argparse.Namespace):
+def build_container_args(args: argparse.Namespace, curr_partition: int,
+                         total_partitions: int) -> list[str]:
+  """
+  Builds the container args for a single job execution.
+  """
+  container_args_list = [
+      "generate_nl_metadata.py",
+      f"--runMode={args.runMode}",
+      "--useGCS",
+  ]
+
+  if args.runMode != 'compact':
+    container_args_list.extend([
+        f"--totalPartitions={total_partitions}",
+        f"--currPartition={curr_partition}",
+    ])
+
+  if args.gcsFolder:
+    container_args_list.append(f"--gcsFolder={args.gcsFolder}")
+  if args.language:
+    container_args_list.append(f"--language={args.language}")
+
+  if args.runMode in ['bigquery', 'bigquery_diffs'] and args.maxStatVars:
+    container_args_list.append(f"--maxStatVars={args.maxStatVars}")
+
+  if args.runMode == 'retry_failures' and args.gcsFailureFolder:
+    container_args_list.append(f"--gcsFailureFolder={args.gcsFailureFolder}")
+
+  if args.runMode == 'compact':
+    if args.output_filename:
+      container_args_list.append(f"--output_filename={args.output_filename}")
+    if args.delete_originals:
+      container_args_list.append("--delete_originals")
+
+  return container_args_list
+
+
+def execute_cloud_run_jobs(args: argparse.Namespace):
   """
     Executes the 'stat-var-metadata-generator' Cloud Run job.
 
-    For partitioned modes, it triggers a separate execution for each API key.
+    For partitioned modes, it triggers one execution per partition, each using its own
+    Gemini API key secret (referenced by name, never by value).
     For compact mode, it runs a single job.
 
     Args:
-        api_keys: A list of API keys for partitioned jobs.
         args: The parsed command-line arguments.
     """
-  if not api_keys and args.runMode != 'compact':
-    print("Error: No API keys provided for a partitioned job.")
-    return
-
-  # Compact mode runs as a single job
+  # Compact mode runs as a single job and does not call Gemini.
   if args.runMode == 'compact':
     total_partitions = 1
-    api_keys = [""]  # Dummy value to run loop once
   else:
-    total_partitions = len(api_keys)
+    total_partitions = args.numPartitions
+    if total_partitions < 1:
+      print("Error: --numPartitions must be at least 1.")
+      return
+
+  credentials, _ = google.auth.default(
+      scopes=["https://www.googleapis.com/auth/cloud-platform"])
+  session = AuthorizedSession(credentials)
 
   print(
       f"🚀 Starting {total_partitions} Cloud Run job executions for '{GCS_JOB_NAME}' in '{args.runMode}' mode..."
   )
 
-  for i, api_key_value in enumerate(api_keys):
-    curr_partition = i
+  for curr_partition in range(total_partitions):
     print(
-        f"\n--- Starting Job Execution {i+1}/{total_partitions} (Partition {curr_partition}) ---"
+        f"\n--- Starting Job Execution {curr_partition+1}/{total_partitions} (Partition {curr_partition}) ---"
     )
 
-    container_args_list = [
-        "generate_nl_metadata.py",
-        f"--runMode={args.runMode}",
-        "--useGCS",
-    ]
-
+    container_override = {
+        "args": build_container_args(args, curr_partition, total_partitions)
+    }
     if args.runMode != 'compact':
-      container_args_list.extend([
-          f"--totalPartitions={total_partitions}",
-          f"--currPartition={curr_partition}",
-          f"--geminiApiKey={api_key_value}",
-      ])
+      secret_name = f"{args.geminiSecretPrefix}{curr_partition + 1}"
+      container_override["env"] = [{
+          "name": "GEMINI_API_KEY",
+          "valueSource": {
+              "secretKeyRef": {
+                  "secret": secret_name,
+                  "version": "latest"
+              }
+          }
+      }]
+      print(f"Using Gemini API key from secret '{secret_name}'.")
 
-    if args.gcsFolder:
-      container_args_list.append(f"--gcsFolder={args.gcsFolder}")
-    if args.language:
-      container_args_list.append(f"--language={args.language}")
-
-    if args.runMode in ['bigquery', 'bigquery_diffs'] and args.maxStatVars:
-      container_args_list.append(f"--maxStatVars={args.maxStatVars}")
-
-    if args.runMode == 'retry_failures' and args.gcsFailureFolder:
-      container_args_list.append(f"--gcsFailureFolder={args.gcsFailureFolder}")
-
-    if args.runMode == 'compact':
-      if args.output_filename:
-        container_args_list.append(f"--output_filename={args.output_filename}")
-      if args.delete_originals:
-        container_args_list.append("--delete_originals")
-
-    args_string = ",".join(container_args_list)
-
-    command = [
-        "gcloud", "run", "jobs", "execute", GCS_JOB_NAME,
-        f"--region={GCS_REGION}", f"--args={args_string}"
-    ]
-    if api_key_value:
-      command.append(f"--update-env-vars=GEMINI_API_KEY={api_key_value}")
-
-    print("Executing gcloud command...")
-    try:
-      subprocess.run(command, check=True, text=True)
-      print(f"✅ Job Execution {i+1}/{total_partitions} completed successfully.")
-    except subprocess.CalledProcessError as e:
-      print(f"❌ Error executing job {i+1}/{total_partitions}.")
-      print(f"Stderr: {e.stderr}")
-    except FileNotFoundError:
-      print("❌ Error: 'gcloud' command not found.")
+    response = session.post(
+        RUN_JOB_URL,
+        json={"overrides": {
+            "containerOverrides": [container_override]
+        }})
+    if response.ok:
+      execution = response.json().get("metadata", {}).get("name", "")
       print(
-          "Please ensure the Google Cloud SDK is installed and in your system's PATH."
+          f"✅ Job Execution {curr_partition+1}/{total_partitions} started: {execution}"
       )
-      return
+    else:
+      print(
+          f"❌ Error starting job execution {curr_partition+1}/{total_partitions}: "
+          f"HTTP {response.status_code} {response.text}")
 
 
 if __name__ == "__main__":
-  args: argparse.Namespace = extract_args()
-  api_keys = [key for key in os.getenv("GEMINI_API_KEYS", "").split(",") if key]
-  execute_cloud_run_jobs(api_keys=api_keys, args=args)
+  execute_cloud_run_jobs(extract_args())

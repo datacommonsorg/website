@@ -21,7 +21,8 @@ Before running the scripts, you need to set up your API keys.
 2.  Edit the newly created `.env` file and add your API keys:
     *   `DC_API_KEY`: Your Data Commons API key.
     *   `GEMINI_API_KEY`: A single Gemini API key, used for local runs.
-    *   `GEMINI_API_KEYS`: A comma-separated list of Gemini API keys, used for parallelized Cloud Run jobs (`trigger_nl_metadata_job.py`). Separate API keys are used per Cloud Run job to prevent 429 (resource exhaustion) errors from Gemini. 
+
+    These keys are only needed for local runs. The Cloud Run job reads `DC_API_KEY` and `GEMINI_API_KEY` from Secret Manager (`svgen-dc-api-key`, `svgen-gemini-api-key`). Parallelized Cloud Run jobs (`trigger_nl_metadata_job.py`) use one Gemini key per partition from the secrets `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, ... to prevent 429 (resource exhaustion) errors from Gemini. Keys are referenced by secret name and are never passed by value.
 
 ### 2. GCP Authentication
 
@@ -120,7 +121,7 @@ When promoting from staging to prod, the app to be used is `full_statvar_search_
 
 ## Updating the Cloud Run Job
 
-The Cloud Run job runs from a Docker image. This image is automatically rebuilt daily. If you make any changes to the scripts in this directory (`generate_nl_metadata.py`, `gemini_prompt.py`, etc.), you must build and deploy a new Docker image for the changes to take effect in the Cloud Run environment.
+The Cloud Run job runs from a Docker image. If you make any changes to the scripts in this directory (`generate_nl_metadata.py`, `gemini_prompt.py`, etc.), you must build and deploy a new Docker image for the changes to take effect in the Cloud Run environment.
 
 1.  **Authenticate to the `datcom-ci` project:**
     ```bash
