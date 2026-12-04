@@ -730,6 +730,70 @@
                       "startDate": "2025"
                     },
                     "statVarKey": [
+                      "Count_BirthEvent_LiveBirth_1690164952047910888"
+                    ],
+                    "title": "Total Number of Reported Live Births in United States",
+                    "type": "LINE"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "description": "Total Number of Reported Live Births in United States",
+                    "statVarKey": [
+                      "Count_BirthEvent_LiveBirth"
+                    ],
+                    "title": "Total Number of Reported Live Births in United States",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Total Number of Reported Live Births"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "Count_BirthEvent_LiveBirth"
+                    ],
+                    "title": "Total Number of Reported Live Births in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "Count_BirthEvent_LiveBirth"
+                    ],
+                    "title": "Total Number of Reported Live Births in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Total Number of Reported Live Births in States of United States"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "lineTileSpec": {
+                      "startDate": "2025"
+                    },
+                    "statVarKey": [
                       "Count_Person_ResidesInHousehold_576843814454795564"
                     ],
                     "title": "Total Number of People Residing in Households in United States",
@@ -755,6 +819,15 @@
           }
         ],
         "statVarSpec": {
+          "Count_BirthEvent_LiveBirth": {
+            "name": "Total number of reported live births",
+            "statVar": "Count_BirthEvent_LiveBirth"
+          },
+          "Count_BirthEvent_LiveBirth_1690164952047910888": {
+            "facetId": "1690164952047910888",
+            "name": "Total number of reported live births",
+            "statVar": "Count_BirthEvent_LiveBirth"
+          },
           "Count_Person": {
             "name": "Population",
             "statVar": "Count_Person"
