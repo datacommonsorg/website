@@ -21,7 +21,7 @@ COPY . .
 
 # Run as an unprivileged user. It owns /app (not the code in it) because
 # compact mode writes a temporary file to the working directory.
-RUN useradd --create-home --uid 10001 app && chown app /app
+RUN useradd --no-log-init --create-home --uid 10001 app && chown app /app
 USER 10001
 
 # Cloud Run Jobs do not need to listen on a port or expose one.
