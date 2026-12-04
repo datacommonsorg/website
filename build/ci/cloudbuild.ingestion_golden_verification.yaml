@@ -45,6 +45,7 @@ steps:
     args:
       - '-c'
       - |
+        set -eo pipefail
         apt-get update && apt-get install -y git gh jq
         DIFF_TARGETS="server/integration_tests/test_data/ server/config/nl_page/"
         BUILD_ID_SAFE=$(echo "${BUILD_ID}" | tr -cd '[:alnum:]-')
@@ -82,7 +83,7 @@ steps:
               --base "${_GITHUB_BRANCH}" \
               --reviewer "${_PR_REVIEWER}" \
               --head "$${BRANCH_NAME}" \
-              --label "golden-diff-gate" 2>/dev/null || echo "")
+              --label "golden-diff-gate" || echo "")
             echo "AUTOMATED_PR_URL:$${PR_URL}"
           else
             echo "GH_PAT secret not provided; skipped git push/PR creation."
