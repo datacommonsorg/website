@@ -1,4 +1,6 @@
 
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "website.securityPolicy" "value" .Values.website.securityPolicy) }}
+{{- include "dc-website.validatePreSharedCerts" (dict "name" "ingress.certName" "value" .Values.ingress.certName) }}
 # Website App Kubernetes Deployment config. (https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 # This is to be extended by the dev/autopush/staging/prod overlay.
 # The deployment contains Flask web server container , gRPC mixer container and ESP container that transcodes grpc to JSON.
@@ -119,8 +121,6 @@ spec:
               value: {{ .Values.website.githash | quote }}
             - name: ENABLE_MODEL
               value: {{ .Values.nl.enabled | quote }}
-            - name: ENABLE_DATAGEMMA
-              value: {{ .Values.website.dataGemma.enabled | quote }}
             - name: INGRESS_CONFIG_PATH
               value: /datacommons/ingress/rules
             # A dummy config used to bounce the server without any docker image
@@ -128,85 +128,11 @@ spec:
             - name: BOUNCE
               value: "dummy"
 
-{{- if .Values.nodejs.enabled }}
----
-
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: website-nodejs-app
-  namespace: {{ .Values.namespace.name }}
-spec:
-  replicas: {{ .Values.nodejs.replicas}}
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      # maximum number of Pods that can be created over the desired number of Pods
-      # 25% of default pods (+1 in case default < 4)
-      maxSurge: {{ div .Values.nodejs.replicas 4 | add 1 }}
-      # Maximum number of pods that can be unavailable during the update process
-      # 25% of default pods (+1 in case default < 4)
-      maxUnavailable: {{ div .Values.nodejs.replicas 4 | add 1 }}
-  selector:
-    matchLabels:
-      app: website-nodejs-app
-  template:
-    metadata:
-      labels:
-        app: website-nodejs-app
-      annotations:
-        timestamp: {{ now | quote }}
-    spec:
-      {{- if .Values.nodejs.nodePool }}
-      nodeSelector:
-        cloud.google.com/gke-nodepool: {{ .Values.nodejs.nodePool }}
-      {{- end }}
-      serviceAccountName: {{ .Values.serviceAccount.name }}
-      containers:
-        - name: nodejs
-          image: "gcr.io/datcom-ci/datacommons-nodejs{{- if .Values.nodejs.image.tag }}:{{ .Values.nodejs.image.tag }}{{- end }}"
-          imagePullPolicy: {{ .Values.website.image.pullPolicy }}
-          args: []
-          ports:
-            - containerPort: 8080
-          resources:
-            limits:
-              memory: "2G"
-            requests:
-              memory: "2G"
-          env:
-            - name: WEBSITE_HASH
-              value: {{ .Values.website.githash | quote }}
-            - name: NODE_ENV
-              value: {{ .Values.nodejs.env }}
-            - name: API_ROOT
-              value: {{ .Values.nodejs.apiRoot }}
-            # A dummy config used to bounce the server without any docker image
-            # or data config change.
-            - name: BOUNCE
-              value: "dummy"
-          startupProbe:
-            httpGet:
-              path: /nodejs/healthz
-              port: 8080
-            failureThreshold: 30
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /nodejs/healthz
-              port: 8080
-            failureThreshold: 1
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /nodejs/healthz
-              port: 8080
-{{- end }}
-
 {{- if and .Values.agentic .Values.agentic.enabled }}
-{{- include "dc-website.validateAgenticSecurityPolicy" . }}
+{{- include "dc-website.validateSecurityPolicy" (dict "name" "agentic.securityPolicy" "value" .Values.agentic.securityPolicy) }}
 {{- end }}
 {{- if and .Values.agentic .Values.agentic.enabled .Values.agentic.discover .Values.agentic.discover.enabled }}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) }}
 ---
 
 apiVersion: apps/v1
@@ -215,11 +141,11 @@ metadata:
   name: website-agentic-apps
   namespace: {{ .Values.namespace.name }}
 spec:
-  replicas: {{ .Values.agentic.replicas }}
+  replicas: {{ int64 .Values.agentic.replicas }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: {{ div .Values.agentic.replicas 4 | add 1 }}
+      maxSurge: {{ div (int64 .Values.agentic.replicas) 4 | add 1 }}
       maxUnavailable: 0
   selector:
     matchLabels:
@@ -294,13 +220,15 @@ spec:
               {{- else }}
               value: ""
               {{- end }}
+            {{- if .Values.agentic.discover.configBucket }}
+            {{- fail "Invalid agentic.discover.configBucket: renamed to agentic.discover.configGcsDir ('<bucket>' or '<bucket>/<prefix>' without 'gs://' or a trailing '/')" }}
+            {{- end }}
+            {{- $configGcsDir := .Values.agentic.discover.configGcsDir }}
+            {{- include "dc-website.validateConfigGcsDir" (dict "name" "agentic.discover.configGcsDir" "value" $configGcsDir) }}
             - name: CONFIG_URL
-              {{- if .Values.agentic.discover.configBucket }}
-              {{- if contains "/" .Values.agentic.discover.configBucket }}
-              {{- fail (printf "Invalid agentic.discover.configBucket %q: must be a bucket name without gs:// or '/'" .Values.agentic.discover.configBucket) }}
-              {{- end }}
+              {{- if $configGcsDir }}
               # Object name must match DISCOVER_CONFIG_OBJECT in gke/setup_agentic.sh.
-              value: {{ printf "https://storage.googleapis.com/%s/agent-config.json" .Values.agentic.discover.configBucket | quote }}
+              value: {{ printf "https://storage.googleapis.com/%s/agent-config.json" $configGcsDir | quote }}
               {{- else }}
               value: ""
               {{- end }}
@@ -315,6 +243,36 @@ spec:
               value: {{ $sessionKey | default "" | quote }}
             - name: RECAPTCHA_CHECKBOX_SITE_KEY
               value: {{ $checkboxKey | default "" | quote }}
+            {{- $dailyBudget := .Values.agentic.discover.dailyTokenBudget }}
+            {{- $hourlyBudget := .Values.agentic.discover.hourlyTokenBudget }}
+            {{- $dailyPerInstance := include "dc-website.discoverTokenBudgetPerInstance" (dict "root" . "name" "agentic.discover.dailyTokenBudget" "value" $dailyBudget) }}
+            # Each replica enforces its own in-memory share of the environment-wide rolling cap(s).
+            - name: DAILY_TOKEN_BUDGET_PER_INSTANCE
+              value: {{ $dailyPerInstance | quote }}
+            {{- if not (kindIs "invalid" $hourlyBudget) }}
+            {{- $hourlyPerInstance := include "dc-website.discoverTokenBudgetPerInstance" (dict "root" . "name" "agentic.discover.hourlyTokenBudget" "value" $hourlyBudget) }}
+            {{- $daily := int64 $dailyBudget }}
+            {{- $hourly := int64 $hourlyBudget }}
+            {{- if ge $hourly $daily }}
+            {{- fail (printf "Invalid agentic.discover.hourlyTokenBudget %d: must be strictly less than agentic.discover.dailyTokenBudget (%d)" $hourly $daily) }}
+            {{- end }}
+            {{- $replicas := int64 .Values.agentic.replicas }}
+            {{- $clusters := int64 .Values.agentic.clusterCount }}
+            {{- $totalInstances := mul $replicas $clusters }}
+            {{- if ge (div $hourly $totalInstances) (div $daily $totalInstances) }}
+            {{- fail (printf "Invalid agentic.discover.hourlyTokenBudget %d: per-instance cap (%s) must be strictly less than daily per-instance cap (%s) after floor division across %d instance(s) (%d replicas * %d clusters)" $hourly $hourlyPerInstance $dailyPerInstance $totalInstances $replicas $clusters) }}
+            {{- end }}
+            - name: HOURLY_TOKEN_BUDGET_PER_INSTANCE
+              value: {{ $hourlyPerInstance | quote }}
+            {{- end }}
+            {{- with .Values.agentic.discover.webComponentUrl }}
+            - name: DC_WEB_COMPONENT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.agentic.discover.webComponentApiRoot }}
+            - name: DC_WEB_COMPONENT_API_ROOT
+              value: {{ . | quote }}
+            {{- end }}
           startupProbe:
             httpGet:
               path: {{ trimSuffix "/" .Values.agentic.discover.basePath }}/healthz

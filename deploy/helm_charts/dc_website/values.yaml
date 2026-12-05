@@ -23,6 +23,13 @@ website:
   iap:
     enabled: false
 
+  # Optional Cloud Armor security policy name (e.g. "botcrawl-throttle")
+  # attached to backendconfig (main website only, independent of
+  # agentic.securityPolicy). Must be a valid Cloud Armor policy name
+  # (RFC 1035 lowercase label, 1-63 chars, no "/"). When empty,
+  # spec.securityPolicy is omitted so Console-managed policies are untouched.
+  securityPolicy: ""
+
   replicas: 1
 
   redis:
@@ -30,9 +37,6 @@ website:
     configFile:
 
   nodePool:
-
-  dataGemma:
-    enabled: false
 
 nameOverride: ""
 fullnameOverride: ""
@@ -55,6 +59,9 @@ securityContext:
 ingress:
   name: website-ingress
   ipName: dc-website-ip
+  # GCP global SSL certificate name (or comma-separated list of certificate
+  # names, e.g. "dc-website-cert,multi-domain-2026") used for both single-cluster
+  # Ingress (pre-shared-cert) and Multi-Cluster Ingress (pre-shared-certs).
   certName: dc-website-cert
   enabled: false
 
@@ -127,21 +134,6 @@ svg:
   blocklistFile: []
 
 ###############################################################################
-# Config for NodeJS Server
-###############################################################################
-nodejs:
-  # If nodejs is enabled, must also enable nl.
-  # When enabling the NodeJS server for the first time for a project, need to
-  # update the cluster config by following instructions here: https://github.com/datacommonsorg/website/blob/master/gke/README.md
-  enabled: false
-  image:
-    tag: ""
-  env: "gke"
-  replicas:
-  apiRoot:
-  nodePool:
-
-###############################################################################
 # Config for Cron Testing Job
 ###############################################################################
 cronTesting:
@@ -149,13 +141,10 @@ cronTesting:
   # These are the in-cluster service endpoints that are set during script
   # deployment runtime.
   webApiRoot:
-  nodejsApiRoot:
   # whether or not sanity tests are enabled
   enableSanity: true
   # whether or not adversarial tests are enabled
   enableAdversarial: true
-  # whether or not nodejs query tests are enabled
-  enableNodejs: false
   # node pool to use
   nodePool:
   # schedule to run the cron tests on
@@ -169,8 +158,16 @@ agentic:
   # website-agentic-service Service, and agentic Ingress routes completely.
   enabled: false
   replicas: 2
+  # Number of GKE clusters this environment deploys to (must match the
+  # environment's target count in deploy/helm_charts/clouddeploy.yaml:
+  # 1 for single-cluster envs like autopush/staging, 2 for multi-cluster prod
+  # deploying to website-prod-central and website-prod-west). Required (no
+  # default) when agentic.enabled and agentic.discover.enabled are true so
+  # multi-cluster environments cannot accidentally multiply their daily or
+  # hourly token caps.
+  clusterCount:
   nodePool:
-  mcpServerUrl: "https://api.datacommons.org/mcp"
+  mcpServerUrl: "https://api.datacommons.org/mcp/v1"
   useVertexAi: true
   cloudLocation: "global"
   dcApiKeySecret: "mixer-api-key"
@@ -203,4 +200,27 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: ""
-    configBucket: ""
+    # GCS directory ("<bucket>" or "<bucket>/<prefix>", no scheme or trailing "/")
+    # holding agent-config.json and optional prompts/*.md overrides.
+    configGcsDir: ""
+    # Environment-wide rolling 24-hour Gemini token cap (1,440 x 1-min
+    # monotonic ring buffer per pod) across all clusters and replicas, split
+    # evenly by (agentic.replicas * agentic.clusterCount) into each pod's
+    # DAILY_TOKEN_BUDGET_PER_INSTANCE using integer floor division. Required
+    # (no default) when agentic.enabled and agentic.discover.enabled are true.
+    # Re-size whenever changing Gemini models or thinking levels in
+    # agent-config.json.
+    dailyTokenBudget:
+    # Optional environment-wide rolling 1-hour Gemini token cap (60 x 1-min
+    # monotonic ring buffer per pod) across all clusters and replicas, split
+    # evenly by (agentic.replicas * agentic.clusterCount) into each pod's
+    # HOURLY_TOKEN_BUDGET_PER_INSTANCE using integer floor division. When
+    # omitted or null, HOURLY_TOKEN_BUDGET_PER_INSTANCE is omitted and only the
+    # daily cap applies. When set, must be an unquoted positive integer
+    # strictly less than dailyTokenBudget (and its floor-divided per-pod cap
+    # must be strictly less than DAILY_TOKEN_BUDGET_PER_INSTANCE).
+    hourlyTokenBudget:
+    # Chart script URL and data origin. When empty, the variables are omitted
+    # so the image's datacommons.org defaults apply.
+    webComponentUrl: ""
+    webComponentApiRoot: ""
