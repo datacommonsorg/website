@@ -25,7 +25,13 @@ import { ASYNC_ELEMENT_CLASS } from "../constants/css_constants";
 import { formatNumber } from "../i18n/i18n";
 import { StatVarInfo } from "../shared/stat_var";
 import { Boundary } from "../shared/types";
-import { DataGroup, getColorFn, PlotParams, shouldFillInValues } from "./base";
+import {
+  DataGroup,
+  getColorFn,
+  nullToZero,
+  PlotParams,
+  shouldFillInValues,
+} from "./base";
 import {
   LEGEND,
   LEGEND_HIGHLIGHT_CLASS,
@@ -261,8 +267,8 @@ function addHighlightOnHover(
       highlightArea.style("opacity", "0");
       tooltip.style("display", "none");
     })
-    .on("mousemove", () => {
-      const mouseX = d3.mouse(container.node() as HTMLElement)[0];
+    .on("mousemove", (event: MouseEvent) => {
+      const mouseX = d3.pointer(event, container.node() as HTMLElement)[0];
       if (mouseX > chartAreaBoundary.right) {
         highlightArea.style("opacity", "0");
         tooltip.style("display", "none");
@@ -280,7 +286,7 @@ function addHighlightOnHover(
         .attr("transform", (d: DataGroup) => {
           const dataPoint = d.value.find((val) => val.time === highlightedTime);
           if (dataPoint) {
-            const dataPointY = yScale(dataPoint.value);
+            const dataPointY = yScale(nullToZero(dataPoint.value));
             minDataPointY = Math.min(minDataPointY, dataPointY);
             return `translate(${dataPointX},${dataPointY})`;
           }
@@ -441,7 +447,7 @@ export function drawLineChart(
   let hasFilledInValues = false;
   const timePoints = new Set<number>();
   for (const dataGroup of dataGroups) {
-    const dataset = dataGroup.value.map((dp) => {
+    const dataset = dataGroup.value.map((dp): [number, number] => {
       if (dp.time) {
         timePoints.add(dp.time);
       }
@@ -505,7 +511,7 @@ export function drawLineChart(
           `dot ${LEGEND_HIGHLIGHT_CLASS} ${legendKeyFn(dataGroup.label)}`
         )
         .attr("cx", (d) => xScale(d.time))
-        .attr("cy", (d) => yScale(d.value))
+        .attr("cy", (d) => yScale(nullToZero(d.value)))
         .attr("part", () =>
           ["series-point", `series-point-variable-${dataGroup.label}`].join(" ")
         )
@@ -530,7 +536,7 @@ export function drawLineChart(
         .style("fill", colorFn(dataGroup.label))
         .style("stroke", "#fff")
         .attr("cx", xScale(highlightedDot.time))
-        .attr("cy", yScale(highlightedDot.value));
+        .attr("cy", yScale(nullToZero(highlightedDot.value)));
     }
   }
 
@@ -712,7 +718,7 @@ export function drawGroupLineChart(
       const dGroups = options?.modelsDataGroupsDict[place];
       for (const dataGroup of dGroups) {
         const dataset = dataGroup.value
-          .map((dp) => {
+          .map((dp): [number, number] => {
             return [dp.time, dp.value];
           })
           .filter((dp) => {
@@ -746,7 +752,7 @@ export function drawGroupLineChart(
     const dGroups = dataGroupsDict[place];
     for (const dataGroup of dGroups) {
       const dataset = dataGroup.value
-        .map((dp) => {
+        .map((dp): [number, number] => {
           timePoints.add(dp.time);
           return [dp.time, dp.value];
         })
@@ -780,7 +786,7 @@ export function drawGroupLineChart(
           .append("circle")
           .attr("class", "dot")
           .attr("cx", (d) => xScale(d.time))
-          .attr("cy", (d) => yScale(d.value))
+          .attr("cy", (d) => yScale(nullToZero(d.value)))
           .attr("r", (d) => (d.value === null ? 0 : 3))
           .style("fill", lineStyle.color)
           .style("stroke", "#fff");

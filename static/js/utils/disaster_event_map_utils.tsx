@@ -454,13 +454,13 @@ export function canClickRegion(
  * @param infoCardElement The element to render an info card in
  * @param svgContainerElement The element the map is drawn in
  * @param point The point that was clicked
- * @param event The pointer event when click occurred
+ * @param event The mouse event when click occurred
  */
 export function onPointClicked(
   infoCardElement: HTMLDivElement,
   svgContainerElement: HTMLDivElement,
   point: DisasterEventPoint,
-  event: PointerEvent
+  event: MouseEvent
 ): void {
   const infoCard = d3.select(infoCardElement);
   ReactDOM.render(

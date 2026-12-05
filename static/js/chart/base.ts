@@ -58,6 +58,18 @@ export class DataPoint {
   }
 }
 
+/**
+ * Returns the value at which a data point is drawn on a continuous scale. A
+ * null value is drawn at zero, because d3 continuous scales return undefined
+ * for null.
+ * TODO: Skip null values in line, bar, and histogram charts instead of drawing
+ * them at zero.
+ * @param value value of a data point
+ */
+export function nullToZero(value: number | null): number {
+  return value === null ? 0 : value;
+}
+
 export class DataGroup {
   value: DataPoint[];
   // Label of the DataGroup. This could be different from the DataPoint label.
