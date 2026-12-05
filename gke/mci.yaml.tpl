@@ -18,7 +18,8 @@ metadata:
   name: website-mci
   namespace: website
   annotations:
-    # multi-domain is the certificate name, it is set in setup_ssl.sh
+    # Populated from ingress.certName in deploy/helm_charts/envs/<ENV>.yaml by
+    # gke/update_config_cluster.sh (defaults to dc-website-cert from values.yaml).
     networking.gke.io/pre-shared-certs: dc-website-cert
     networking.gke.io/static-ip: <IP>
 spec:
@@ -33,10 +34,6 @@ spec:
           - path: /
             backend:
                 serviceName: website-mcs
-                servicePort: 8080
-          - path: /nodejs/*
-            backend:
-                serviceName: website-nodejs-mcs
                 servicePort: 8080
           - path: <DISCOVER_BASE_PATH>
             backend:

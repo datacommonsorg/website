@@ -25,10 +25,10 @@ namespace:
 
 website:
   flaskEnv: autopush
+  iap:
+    enabled: true
   replicas: 15
   nodePool: "default-pool"
-  dataGemma:
-    enabled: true
   redis:
     enabled: true
     configFile: |
@@ -57,6 +57,7 @@ serviceAccount:
 
 ingress:
   enabled: true
+  certName: "website-certificate,multi-domain-2026"
 
 nl:
   enabled: true
@@ -107,20 +108,24 @@ serviceGroups:
 cronTesting:
   enabled: true
   webApiRoot: "http://website-service:8080"
-  nodejsApiRoot: "http://website-nodejs-service:8080"
-  enableNodejs: false # temporarily turned down pending nodejs server deprecation
   nodePool: "pool-1"
   schedule: "0 */12 * * *"
 
 agentic:
   enabled: true
   replicas: 2
-  mcpServerUrl: "https://autopush.api.datacommons.org/mcp"
+  clusterCount: 1
+  mcpServerUrl: "https://autopush.api.datacommons.org/mcp/v1"
   useVertexAi: true
   cloudLocation: "global"
   dcApiKeySecret: "mixer-api-key"
   transcriptHmacSecretName: "agentic-transcript-hmac-secret"
   modelArmorLocation: "us-central1"
+  securityPolicy: "discover-armor-policy"
+  recaptchaSessionSiteKey: "6LeBsCguAAAAAGKuhIU_ioeaIzFasgXdS6EZi1h6"
+  recaptchaCheckboxSiteKey: "6LciFikuAAAAAAAV0enuiYHioA8XwuuDRzzhcnx_"
+  iap:
+    enabled: true
   discover:
     enabled: true
     debugReport: "on"
@@ -129,4 +134,11 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: "discover-autopush"
-    configBucket: "datcom-website-autopush-discover-config"
+    configGcsDir: "datcom-website-autopush-resources/discover-configs"
+    # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
+    # - 24h: 1.2B = 600M/pod across 2 pods in 1 cluster
+    # - 1h: 60M = 30M/pod across 2 pods in 1 cluster
+    dailyTokenBudget: 1200000000
+    hourlyTokenBudget: 60000000
+    webComponentUrl: "https://autopush.datacommons.org/datacommons.js"
+    webComponentApiRoot: "https://autopush.datacommons.org"

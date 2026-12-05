@@ -8,7 +8,6 @@ dependencies = [
     "authlib==1.9.8",
     "beautifulsoup4==4.12.2",
     "CacheControl==0.12.11",
-    "data-gemma",
     "deepdiff==8.6.2",
     "fastapi==0.135.3",
     "flask_cors==6.0.0",
@@ -75,6 +74,3 @@ test = [
 name = "pypi"
 url = "https://pypi.org/simple"
 default = true
-
-[tool.uv.sources]
-data-gemma = { git = "https://github.com/datacommonsorg/llm-tools.git" }

@@ -19,24 +19,18 @@
 set -e
 
 function help {
-  echo "Usage: $0 <ENV> <REGION> [-n] [-f]"
+  echo "Usage: $0 <ENV> <REGION> [-f]"
   echo "  <ENV>     Instance environment as defined under ../deploy/helm_charts/envs"
   echo "  <REGION>  GKE region of the config cluster (e.g. us-central1)"
-  echo "  -n        Setup nodejs service"
   echo "  -f        Allow replacing a live website-mci static IP if it differs from resolved IP"
   exit 1
 }
 
 # Parse command-line arguments.
-SETUP_NODEJS=""
 FORCE_IP_CHANGE=""
 POSITIONAL_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -n)
-      SETUP_NODEJS=true
-      shift
-      ;;
     -f)
       FORCE_IP_CHANGE=true
       shift
@@ -98,9 +92,6 @@ gcloud beta container hub ingress enable \
 
 # Render and apply MultiClusterIngress, MultiClusterService, and BackendConfig manifests.
 UPDATE_ARGS=(-e "$ENV" -l "$REGION")
-if [[ $SETUP_NODEJS == "true" ]]; then
-  UPDATE_ARGS+=(-n)
-fi
 if [[ $FORCE_IP_CHANGE == "true" ]]; then
   UPDATE_ARGS+=(-f)
 fi
