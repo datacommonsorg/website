@@ -88,7 +88,6 @@ svg:
 cronTesting:
   enabled: true
   webApiRoot: "https://staging.datacommons.org"
-  enableNodejs: false # skip nodejs tests in staging
   nodePool: "default-pool"
   schedule: "* * 31 2 *" # invalid day for month -> never run automatically
 
@@ -96,15 +95,18 @@ agentic:
   enabled: true
   replicas: 2
   clusterCount: 1
-  mcpServerUrl: "https://staging.api.datacommons.org/mcp"
+  mcpServerUrl: "https://staging.api.datacommons.org/mcp/v1"
   securityPolicy: "discover-armor-policy"
   recaptchaSessionSiteKey: "6LcuSDIuAAAAAKOl-_3moBhBz1gLmxmkGohzufPj"
   recaptchaCheckboxSiteKey: "6LcUczIuAAAAABxIl8j4I93tnLierJ4Y7ed3dQz1"
   discover:
     debugReport: "off"
     modelArmorTemplateId: "discover-staging"
-    configBucket: "datcom-website-staging-discover-config"
-    # Environment-wide daily Gemini token cap (600M/day = 300M/pod across 2 pods in 1 cluster; 25M/hr x 24h).
+    configGcsDir: "datcom-website-staging-resources/discover-configs"
+    # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
+    # - 24h: 600M = 300M/pod across 2 pods in 1 cluster
+    # - 1h: 60M = 30M/pod across 2 pods in 1 cluster
     dailyTokenBudget: 600000000
+    hourlyTokenBudget: 60000000
     webComponentUrl: "https://staging.datacommons.org/datacommons.js"
     webComponentApiRoot: "https://staging.datacommons.org"
