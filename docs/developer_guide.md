@@ -224,7 +224,7 @@ containers:
 - mixer: A Data Commons API server.
 - esp: Google Extensive Service Proxy used for endpoints management.
 
-The code and base Helm chart (`mixer/deploy/helm_charts/mixer`) for Mixer live in our [mixer repo](https://github.com/datacommonsorg/mixer), included here as a [submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules). Per-environment Helm overrides for website's bundled Mixer live in `deploy/helm_charts/envs/website_mixer_<env>.yaml` in this repo (see [deploy/helm_charts/README.md](../deploy/helm_charts/README.md)).
+The code and Helm charts (`mixer/deploy/helm_charts/`) for both standalone Mixer and website's bundled Mixer live in our [mixer repo](https://github.com/datacommonsorg/mixer), included here as a [submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules) (see [deploy/helm_charts/README.md](../deploy/helm_charts/README.md)).
 
 ### Deploy to datcom-website-dev
 
@@ -268,7 +268,7 @@ gcloud auth configure-docker
       ```
   2. This will push an image tagged with `dev-<mixer-git-hash>`.
 
-*  **Deployment Change**: Website's bundled Mixer overrides live in `deploy/helm_charts/envs/website_mixer_<env>.yaml` in this repository. Only if you modify Mixer's base Helm chart (`deploy/helm_charts/mixer/`) or standalone Mixer configs (`deploy/helm_charts/envs/mixer_*.yaml`) in `mixer` do you need to update your local `website` repo's `mixer` submodule to point to your local `mixer` commit before deploying.
+*  **Deployment Change**: If you modify Mixer's Helm chart (`deploy/helm_charts/mixer/`) or per-environment overrides (`deploy/helm_charts/envs/website_mixer_*.yaml` or `mixer_*.yaml`) in `mixer`, update your local `website` repo's `mixer` submodule to point to your local `mixer` commit before deploying.
 
 </details>
 
@@ -410,7 +410,7 @@ For detailed debugging instructions (disabling headless mode, screenshots, flaki
 
 ### GKE config
 
-GKE Helm charts and per-environment overrides live under [deploy/helm_charts](../deploy/helm_charts/README.md) (`envs/<env>.yaml` for the website server and `envs/website_mixer_<env>.yaml` for website's bundled Mixer).
+GKE Helm charts and per-environment overrides are documented in [deploy/helm_charts/README.md](../deploy/helm_charts/README.md) (`deploy/helm_charts/envs/<env>.yaml` for the website server and `mixer/deploy/helm_charts/envs/website_mixer_<env>.yaml` for website's bundled Mixer).
 
 ### Redis memcache
 

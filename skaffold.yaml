@@ -106,7 +106,7 @@ profiles:
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
-              - deploy/helm_charts/envs/website_mixer_dev.yaml
+              - mixer/deploy/helm_charts/envs/website_mixer_dev.yaml
             namespace: website
             setFiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
@@ -172,7 +172,7 @@ profiles:
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
-              - deploy/helm_charts/envs/website_mixer_autopush.yaml
+              - mixer/deploy/helm_charts/envs/website_mixer_autopush.yaml
             namespace: website
             setFiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
@@ -256,7 +256,7 @@ profiles:
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
-              - deploy/helm_charts/envs/website_mixer_staging.yaml
+              - mixer/deploy/helm_charts/envs/website_mixer_staging.yaml
             namespace: website
             setFiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
@@ -365,7 +365,7 @@ profiles:
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
-              - deploy/helm_charts/envs/website_mixer_prod.yaml
+              - mixer/deploy/helm_charts/envs/website_mixer_prod.yaml
             namespace: website
             setFiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml

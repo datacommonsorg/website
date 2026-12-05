@@ -71,7 +71,7 @@ class DeployConfigTest(unittest.TestCase):
       )
       self.assertEqual(
           mixer_rel['valuesFiles'],
-          [f'deploy/helm_charts/envs/website_mixer_{env}.yaml'],
+          [f'mixer/deploy/helm_charts/envs/website_mixer_{env}.yaml'],
       )
       self.assertIn('website.githash', web_rel.get('setValueTemplates', {}))
       self.assertIn('mixer.githash', mixer_rel.get('setValueTemplates', {}))
@@ -99,7 +99,8 @@ class DeployConfigTest(unittest.TestCase):
     for env in CLOUD_DEPLOY_ENVS:
       env_cfg = _load_yaml(f'deploy/helm_charts/envs/{env}.yaml')
       self.assertNotIn('mixer', env_cfg, f'{env}.yaml still defines dead mixer')
-      msg = f'{env}.yaml has serviceGroups; use website_mixer_{env}.yaml'
+      msg = (f'{env}.yaml has serviceGroups; '
+             f'use mixer/deploy/helm_charts/envs/website_mixer_{env}.yaml')
       self.assertNotIn('serviceGroups', env_cfg, msg)
       self.assertTrue(env_cfg.get('project'))
       self.assertEqual(env_cfg.get('cluster_prefix'), 'website')
@@ -109,29 +110,34 @@ class DeployConfigTest(unittest.TestCase):
 
   def test_website_mixer_env_configs_satisfy_helm_and_esp_contracts(
       self) -> None:
-    # Test: Bundled Mixer per-env files satisfy Helm, ESP, and routing rules.
-    # Situation: Merge mixer/values.yaml with each website_mixer_<env>.yaml.
-    # Expectation: Required ESP/Helm fields are populated, dead keys are absent,
-    #   goMemLimit uses Go units, and every routed service group is deployed.
+    # Test: ESP script wiring and bundled Mixer overrides satisfy contracts.
+    # Situation: Inspect deploy_cloud_esp.sh and, when the mixer submodule is
+    #   populated, merge mixer/values.yaml with website_mixer_<env>.yaml.
+    # Expectation: deploy_cloud_esp.sh reads mixer/.../website_mixer_$ENV.yaml,
+    #   and bundled Mixer overrides satisfy Helm and routing rules when present.
+    esp_script = (REPO_ROOT / 'scripts/deploy_cloud_esp.sh').read_text(
+        encoding='utf-8')
+    self.assertIn(
+        'mixer/deploy/helm_charts/envs/website_mixer_$ENV.yaml',
+        esp_script,
+    )
+
+    mixer_base_path = REPO_ROOT / 'mixer/deploy/helm_charts/mixer/values.yaml'
+    if not mixer_base_path.exists():
+      return
+
     web_base = _load_yaml('deploy/helm_charts/dc_website/values.yaml')
     routed_groups = {
         name for name, cfg in web_base['serviceGroups'].items() if cfg
     }
-
-    mixer_base_path = REPO_ROOT / 'mixer/deploy/helm_charts/mixer/values.yaml'
-    mixer_base = (_load_yaml('mixer/deploy/helm_charts/mixer/values.yaml')
-                  if mixer_base_path.exists() else {})
-
-    esp_script = (REPO_ROOT / 'scripts/deploy_cloud_esp.sh').read_text(
-        encoding='utf-8')
-    self.assertIn(
-        'deploy/helm_charts/envs/website_mixer_$ENV.yaml',
-        esp_script,
-    )
+    mixer_base = _load_yaml('mixer/deploy/helm_charts/mixer/values.yaml')
 
     for env in CLOUD_DEPLOY_ENVS:
-      wm_cfg = _load_yaml(f'deploy/helm_charts/envs/website_mixer_{env}.yaml')
-      merged = _deep_merge(mixer_base, wm_cfg) if mixer_base else wm_cfg
+      rel_wm = f'mixer/deploy/helm_charts/envs/website_mixer_{env}.yaml'
+      if not (REPO_ROOT / rel_wm).exists():
+        continue
+      wm_cfg = _load_yaml(rel_wm)
+      merged = _deep_merge(mixer_base, wm_cfg)
 
       project = wm_cfg.get('project')
       self.assertTrue(project)

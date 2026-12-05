@@ -68,7 +68,7 @@ ingress:
 # Routing-only map used to render the ingress-config ConfigMap (URL path rules
 # from website-app to internal dc-mixer-<group> Services).
 # Pod sizing and runtime settings for website's bundled Mixer live in
-# deploy/helm_charts/envs/website_mixer_<env>.yaml.
+# mixer/deploy/helm_charts/envs/website_mixer_<env>.yaml.
 serviceGroups:
   svg:
     urlPaths:
