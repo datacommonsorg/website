@@ -49,6 +49,20 @@ python3 sanity.py --mode=explore --url=https://dev.datacommons.org/explore/#q=Ho
 
 Runs the sanity test on the specified explore page.
 
+### Running via Cloud Build
+
+To run the full sanity test remotely in Cloud Build and upload the CSV output to `gs://datcom-website-sanity/<domain>/<timestamp>/`, run from the repository root:
+
+```shell
+gcloud builds submit \
+  --project=datcom-ci \
+  --config=build/ci/cloudbuild.website_sanity.yaml \
+  --substitutions=_WEBSITE_DOMAIN=datacommons.org \
+  .
+```
+
+Replace `datacommons.org` with another target domain (for example, `autopush.datacommons.org` or `dev.datacommons.org`) as needed.
+
 ## SDG Sanity Test (sdg_sanity.py)
 
 This test crawls the SDG home and country / region pages. On each country / region page, it clicks through and sanity checks the first 5 goals on the page.
