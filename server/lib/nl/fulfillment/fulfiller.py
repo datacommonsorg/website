@@ -28,7 +28,6 @@ import server.lib.nl.detection.types as dtypes
 import server.lib.nl.explore.params as params
 import server.lib.nl.explore.topic as topic
 from server.lib.nl.fulfillment import base
-from server.lib.nl.fulfillment import event
 from server.lib.nl.fulfillment import filter_with_dual_vars
 from server.lib.nl.fulfillment import overview
 from server.lib.nl.fulfillment import superlative
@@ -92,9 +91,6 @@ def fulfill(uttr: Utterance) -> PopulateState:
     elif main_qt == QueryType.OVERVIEW:
       done = overview.populate(uttr)
     elif main_qt == QueryType.EVENT:
-      # TODO: Port `event` to work in the normal flow.
-      # Don't consider it done or failed, and fallthrough to show SV stuff
-      event.populate(uttr)
       state.query_types.remove(QueryType.EVENT)
     elif main_qt == QueryType.COMPARISON_ACROSS_PLACES:
       # There are multiple places so we don't fallback.

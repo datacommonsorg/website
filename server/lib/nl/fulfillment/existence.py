@@ -213,14 +213,7 @@ class MainExistenceCheckTracker(ExistenceCheckTracker):
                                                 exist_svs=[],
                                                 exist_sv_facets={})
         if chart_vars.event:
-          exist_cv.exist_event = utils.event_existence_for_place(
-              places[0], chart_vars.event, self.state.uttr.counters)
-          if not exist_cv.exist_event:
-            state.uttr.counters.err(
-                'failed_event_existence_check', {
-                    'places': places[:constants.DBG_LIST_LIMIT],
-                    'event': chart_vars.event
-                })
+          exist_cv.exist_event = False
         elif len(chart_vars.orig_sv_map) < 2:
           # Do this dedupe only for non-correlation chart-vars.
           # Because scatter plots will have overlapping vars.

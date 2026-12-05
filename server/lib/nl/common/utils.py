@@ -85,28 +85,6 @@ def is_sv(sv: str, type_map: dict = None) -> bool:
   return not (is_topic(sv, type_map) or is_svg(sv, type_map))
 
 
-# Checks if there is an event in the last 3 years.
-def event_existence_for_place(place: str, event: types.EventType,
-                              counters: ctr.Counters) -> bool:
-  for event_type in constants.EVENT_TYPE_TO_DC_TYPES[event]:
-    start = time.time()
-    date_list = fetch.event_collection_date(event_type,
-                                            place).get('eventCollectionDate',
-                                                       {}).get('dates', [])
-    counters.timeit('event_existence_for_place', start)
-    cur_year = datetime.datetime.now().year
-    prev_year = str(cur_year - 1)
-    two_years = str(cur_year - 2)
-    three_years = str(cur_year - 3)
-    cur_year = str(cur_year)
-    # A crude recency check
-    for date in date_list:
-      for year in [cur_year, prev_year, two_years, three_years]:
-        if date.startswith(year):
-          return True
-  return False
-
-
 #
 # Returns a list of existing SVs (as a union across places).
 # The order of the returned SVs matches the input order.

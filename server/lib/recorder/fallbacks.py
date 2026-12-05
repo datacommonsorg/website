@@ -117,14 +117,6 @@ def _fake_variable_group_info_response(request):
   })
 
 
-def _fake_disaster_event_data_response(request):
-  return _create_fake_response(
-      {"eventCollection": {
-          "events": [],
-          "provenanceInfo": {}
-      }})
-
-
 def _fake_metadata_facets_response(request):
   return _create_fake_response({})
 
@@ -147,7 +139,6 @@ FALLBACK_RESPONSES = {
     '/api/node/propvals/out': _fake_node_propvals_out_response,
     '/api/place/name/i18n': _fake_place_name_i18n_response,
     '/api/stats/stat-var-property': _fake_stat_var_property_response,
-    '/api/disaster-dashboard/event-data': _fake_disaster_event_data_response
 }
 
 # Prefix fallback responses

@@ -24,7 +24,6 @@ class Config(_base.Config):
   LOG_QUERY = True
   LOGO_PATH = "/custom_dc/unsdg/logo.png"
   OVERRIDE_CSS_PATH = '/custom_dc/unsdg/overrides.css'
-  SHOW_DISASTER = False
   USE_LLM = True
   ENABLE_PER_CAPITA = False
   MAP_TOOL_FOOTER = "The boundaries and names shown and the designations used on this and other maps throughout this publication do not imply official endorsement or acceptance by the United Nations."

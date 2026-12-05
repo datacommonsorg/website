@@ -32,7 +32,6 @@ import google.cloud.logging
 from server.lib import topic_cache
 import server.lib.cache as lib_cache
 import server.lib.config as lib_config
-from server.lib.disaster_dashboard import get_disaster_dashboard_data
 from server.lib.feature_flags import assign_spanner_cohort
 from server.lib.feature_flags import DATA_OVERVIEW_FEATURE_FLAG
 from server.lib.feature_flags import ENABLE_NL_AGENT_DETECTOR
@@ -128,35 +127,6 @@ def register_routes_base_dc(app):
 
   from server.routes.import_detection import detection as detection_api
   app.register_blueprint(detection_api.bp)
-
-  from server.routes.disaster import api as disaster_api
-  app.register_blueprint(disaster_api.bp)
-
-
-def register_routes_disasters(app):
-  # Install blueprints specific to disasters
-  from server.routes.disaster import html as disaster_html
-  app.register_blueprint(disaster_html.bp)
-
-  from server.routes.event import html as event_html
-  app.register_blueprint(event_html.bp)
-
-  if app.config['TEST']:
-    return
-
-  # load disaster dashboard configs
-  app.config[
-      'DISASTER_DASHBOARD_CONFIG'] = libutil.get_disaster_dashboard_config()
-  app.config['DISASTER_EVENT_CONFIG'] = libutil.get_disaster_event_config()
-
-  if app.config['INTEGRATION']:
-    return
-
-  # load disaster json data
-  if os.environ.get('ENABLE_DISASTER_JSON') == 'true':
-    disaster_dashboard_data = get_disaster_dashboard_data(
-        app.config['GCS_BUCKET'])
-    app.config['DISASTER_DASHBOARD_DATA'] = disaster_dashboard_data
 
 
 def register_routes_sustainability(app):
@@ -304,9 +274,6 @@ def create_app():
   register_routes_common(app)
   register_routes_base_dc(app)
 
-  if cfg.SHOW_DISASTER:
-    register_routes_disasters(app)
-
   if cfg.SHOW_SUSTAINABILITY:
     register_routes_sustainability(app)
 
@@ -372,8 +339,6 @@ def create_app():
 
   # Enable the NL model.
   if app.config['ENABLE_MODEL']:
-    # This also requires disaster and event routes.
-    app.config['NL_DISASTER_CONFIG'] = libutil.get_nl_disaster_config()
     if app.config['LOG_QUERY']:
       app.config['NL_TABLE'] = bt.get_nl_table()
     else:
