@@ -1,0 +1,50 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Official CI/CD pipeline for building and pushing gcr.io/datcom-ci/datacommons-services:latest.
+# Triggered automatically via Pub/Sub when new website or mixer images are pushed to Artifact Registry.
+# DO NOT trigger this manually. Manual runs will overwrite the official :latest tag.
+# For manual or test builds, use: ./scripts/push_cdc_services_image.sh <my-test-tag>
+
+steps:
+  - id: update-submods
+    name: gcr.io/cloud-builders/git
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        set -o pipefail
+        ./scripts/update_submods_for_cdc_autopush.sh | tail -1 >"$_IMAGE_LABEL_PATH"
+    waitFor: ["-"]
+
+  - id: build-and-tag-latest-services
+    name: gcr.io/datcom-ci/deploy-tool
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        image_label=$(cat "$_IMAGE_LABEL_PATH")
+        rm -f "$_IMAGE_LABEL_PATH"
+        ./scripts/build_cdc_services_and_tag_latest.sh "$image_label"
+    waitFor: ["update-submods"]
+
+substitutions:
+  _IMAGE_LABEL_PATH: "/workspace/.tmp_cdc_autopush_image_label.txt"
+
+timeout: 3600s
+
+options:
+  machineType: "E2_HIGHCPU_32"
