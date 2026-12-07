@@ -19,16 +19,15 @@ set -e
 # Navigate to the project root directory
 cd "$(dirname "$0")/../../.."
 
-# Activate the virtual environment if it exists
-if [ -f ".venv/bin/activate" ]; then
-  source .venv/bin/activate
-else
-  echo "Virtual environment not found. Please run './run_test.sh --setup_python' first."
-  exit 1
+VENV_DIR="tools/nl/nl_metadata/.venv"
+if [ ! -f "$VENV_DIR/bin/activate" ]; then
+  echo "Creating isolated virtual environment at $VENV_DIR..."
+  python3 -m venv "$VENV_DIR"
 fi
+source "$VENV_DIR/bin/activate"
 
 echo "Running tests within tools/nl/nl_metadata:"
-pip3 install -r tools/nl/nl_metadata/requirements.txt -q
+pip install -r tools/nl/nl_metadata/requirements.txt pytest pytest-xdist -q
 python3 -m pytest -n auto tools/nl/nl_metadata/ -s "$@"
 
 deactivate
