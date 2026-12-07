@@ -34,6 +34,9 @@ EVENT_POINT_KEYS = set(
     ["affectedPlaces", "latitude", "longitude", "startDate", "eventId"])
 # Mixer event api takes a date of the format YYYY-MM (length of 7)
 DATA_RETRIEVAL_DATE_LENGTH = 7
+# Maximum number of YYYY-MM dates a single event-data request may span. Each
+# date triggers a separate mixer fetch, so this caps fan-out per request.
+MAX_EVENT_DATE_RANGE_MONTHS = 60
 
 
 @bp.route('/event-date-range')
@@ -108,6 +111,10 @@ def get_date_list(min_date: str, max_date: str):
   # Loop through every YYYY-MM date between minYear-01 and maxYear-12 and add
   # all dates that are within the dateRange.
   for year in range(int(min_year), int(max_year) + 1):
+    if len(date_list) > MAX_EVENT_DATE_RANGE_MONTHS:
+      # Stop early so a hostile/erroneous range cannot produce an unbounded
+      # list; callers reject the request when the cap is exceeded.
+      break
     for month in range(1, 13):
       date = f'{str(year)}-{str(month).zfill(2)}'
       if date[0:min_date_str_length] < min_date[0:min_date_str_length]:
@@ -171,6 +178,9 @@ def json_event_data():
   event_points = []
   disaster_data = current_app.config['DISASTER_DASHBOARD_DATA']
   date_list = get_date_list(min_date, max_date)
+  if len(date_list) > MAX_EVENT_DATE_RANGE_MONTHS:
+    return (f"error: date range may not exceed {MAX_EVENT_DATE_RANGE_MONTHS} "
+            "months"), 400
   for date in date_list:
     for event in disaster_data.get(event_type, {}).get(date, []):
       if (keep_event(event, place, filter_prop, filter_unit, filter_upper_limit,
@@ -252,6 +262,9 @@ def event_data():
   req_lower = request.args.get('filterLowerLimit', None)
   filter_lower_limit = float(req_lower) if req_lower else None
   date_list = get_date_list(min_date, max_date)
+  if len(date_list) > MAX_EVENT_DATE_RANGE_MONTHS:
+    return (f"error: date range may not exceed {MAX_EVENT_DATE_RANGE_MONTHS} "
+            "months"), 400
   event_points = []
   provenance_info = {}
   for date in date_list:
