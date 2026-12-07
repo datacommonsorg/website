@@ -18,6 +18,8 @@ steps:
     id: BUILD
     args:
       - build
+      - --pull
+      - --no-cache
       - --tag=us-west1-docker.pkg.dev/datcom-ci/cloud-run-source-deploy/nl-metadata-image:latest
       - "."
     dir: "tools/nl/nl_metadata"

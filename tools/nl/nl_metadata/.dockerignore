@@ -1,0 +1,9 @@
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+tests/
+README.md
+cloudbuild*.yaml
+run_tests.sh
