@@ -111,11 +111,11 @@ def get_date_list(min_date: str, max_date: str):
   # Loop through every YYYY-MM date between minYear-01 and maxYear-12 and add
   # all dates that are within the dateRange.
   for year in range(int(min_year), int(max_year) + 1):
-    if len(date_list) > MAX_EVENT_DATE_RANGE_MONTHS:
-      # Stop early so a hostile/erroneous range cannot produce an unbounded
-      # list; callers reject the request when the cap is exceeded.
-      break
     for month in range(1, 13):
+      if len(date_list) > MAX_EVENT_DATE_RANGE_MONTHS:
+        # Stop early so a hostile/erroneous range cannot produce an unbounded
+        # list; callers reject the request when the cap is exceeded.
+        return date_list
       date = f'{str(year)}-{str(month).zfill(2)}'
       if date[0:min_date_str_length] < min_date[0:min_date_str_length]:
         continue
