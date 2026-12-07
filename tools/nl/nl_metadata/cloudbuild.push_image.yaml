@@ -18,6 +18,7 @@ steps:
     id: BUILD
     args:
       - build
+      - --pull
       - --tag=us-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest
       - "."
     dir: "tools/nl/nl_metadata"
