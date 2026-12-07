@@ -35,6 +35,7 @@ website:
   redis:
     enabled: false
     configFile:
+    authSecretName: "website-redis-auth"
 
   nodePool:
 
