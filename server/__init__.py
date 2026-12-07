@@ -363,10 +363,15 @@ def create_app():
     app.config['DC_API_KEY'] = _get_api_key(['DC_API_KEY', 'dc_api_key'],
                                             cfg.SECRET_PROJECT, 'mixer-api-key')
 
-  # Initialize translations
-  babel = Babel(app, default_domain='all')
+  # Initialize translations. Babel reads the BABEL_* config keys when it is
+  # constructed, so they are set first.
   app.config['BABEL_DEFAULT_LOCALE'] = i18n.DEFAULT_LOCALE
   app.config['BABEL_TRANSLATION_DIRECTORIES'] = 'i18n'
+
+  def get_locale():
+    return g.locale
+
+  Babel(app, default_domain='all', locale_selector=get_locale)
 
   app.config['ENABLE_MODEL'] = os.environ.get('ENABLE_MODEL') == 'true'
 
@@ -474,10 +479,6 @@ def create_app():
       url = request.url.replace('http://', 'https://', 1)
       code = 301
       return redirect(url, code=code)
-
-  @babel.localeselector
-  def get_locale():
-    return g.locale
 
   # Propagate hl parameter to all links (if not 'en')
   @app.url_defaults

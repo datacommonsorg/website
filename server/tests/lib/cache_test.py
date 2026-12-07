@@ -83,6 +83,23 @@ class TestCohortAwareCache(unittest.TestCase):
       my_memoized_fn("foo")
       self.assertEqual(call_count, 4)
 
+    # delete_memoized without arguments changes the version key of the
+    # function, which both cohorts share.
+    with self.app.test_request_context():
+      g.use_spanner = True
+      local_cache.delete_memoized(my_memoized_fn)
+
+    # Both contexts should miss now
+    with self.app.test_request_context():
+      g.use_spanner = True
+      my_memoized_fn("foo")
+      self.assertEqual(call_count, 5)
+
+    with self.app.test_request_context():
+      g.use_spanner = False
+      my_memoized_fn("foo")
+      self.assertEqual(call_count, 6)
+
   def test_cached_route_partitioning(self):
     local_cache = Cache(
         self.app,

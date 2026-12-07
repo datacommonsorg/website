@@ -18,6 +18,7 @@ from unittest.mock import patch
 from flask import request
 
 from server.lib.i18n import AVAILABLE_LANGUAGES
+from server.lib.i18n_messages import get_place_type_to_locale_message
 from server.tests.utils import mock_feature_flags
 from web_app import app
 
@@ -59,6 +60,18 @@ class TestPlaceLandingPage(unittest.TestCase):
     assert b"<title>Place Explorer" in response.data
     assert b"<p>The Place Explorer tool helps you" in response.data
     assert b"Canada" in response.data
+
+  @patch('server.routes.shared_api.place.get_display_name')
+  def test_place_landing_translated(self, mock_get_display_name):
+    mock_get_display_name.return_value = {}
+
+    with app.test_client() as client:
+      response = client.get('/place?hl=es')
+      assert response.status_code == 200
+      # The Spanish translations in server/i18n of a heading in the template
+      # and of a message that Python code translates.
+      assert b"<h3>Sitios</h3>" in response.data
+      assert get_place_type_to_locale_message()['Country'] == 'País'
 
 
 class TestPlacePage(unittest.TestCase):
@@ -146,7 +159,7 @@ class TestPlacePage(unittest.TestCase):
       response = test_client.get(
           '/place?dcid=geoId/06&utm_medium=explore&mprop=count&popt=Person&hl=fr',
           follow_redirects=True)
-      assert '/place?dcid=geoId/06&utm_medium=explore&mprop=count&popt=Person&hl=fr' in request.url
+      assert '/place/geoId/06?utm_medium=explore&mprop=count&popt=Person&hl=fr' in request.url
       assert response.status_code == 200
 
   @patch('server.routes.shared_api.place.get_i18n_name')
