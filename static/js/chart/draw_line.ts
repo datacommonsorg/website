@@ -447,7 +447,7 @@ export function drawLineChart(
   let hasFilledInValues = false;
   const timePoints = new Set<number>();
   for (const dataGroup of dataGroups) {
-    const dataset = dataGroup.value.map((dp): [number, number] => {
+    const dataset = dataGroup.value.map((dp): [number, number | null] => {
       if (dp.time) {
         timePoints.add(dp.time);
       }
@@ -718,7 +718,7 @@ export function drawGroupLineChart(
       const dGroups = options?.modelsDataGroupsDict[place];
       for (const dataGroup of dGroups) {
         const dataset = dataGroup.value
-          .map((dp): [number, number] => {
+          .map((dp): [number, number | null] => {
             return [dp.time, dp.value];
           })
           .filter((dp) => {
@@ -752,7 +752,7 @@ export function drawGroupLineChart(
     const dGroups = dataGroupsDict[place];
     for (const dataGroup of dGroups) {
       const dataset = dataGroup.value
-        .map((dp): [number, number] => {
+        .map((dp): [number, number | null] => {
           timePoints.add(dp.time);
           return [dp.time, dp.value];
         })
