@@ -45,7 +45,7 @@ clear_website_cache() {
   gcloud container clusters get-credentials "$CLUSTER_NAME" --location="$LOCATION" --project="$PROJECT_ID"
 
   local POD_NAME
-  POD_NAME=$(kubectl get pods -n website -l app=website-app -o=jsonpath='{.items[0].metadata.name}')
+  POD_NAME=$(kubectl get pods -n website -l app=website-app --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}')
   if [ -z "$POD_NAME" ]; then
     echo "Error: Could not find website-app pod in namespace 'website'. Exiting."
     return 1
@@ -53,7 +53,7 @@ clear_website_cache() {
 
   # Resolve host, AUTH password, and TLS CA cert directly from the pod's mounted
   # Redis config and secret env vars so blue/green instance names never break deploys.
-  kubectl exec "$POD_NAME" -n website -- python -c '
+  kubectl exec "$POD_NAME" -n website -c website -- python -c '
 import os, tempfile, redis
 from server.lib.redis import get_redis_config
 
@@ -70,8 +70,8 @@ ca_path = None
 try:
   if cfg.get("ca_cert"):
     with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
-      f.write(cfg["ca_cert"])
       ca_path = f.name
+      f.write(cfg["ca_cert"])
     kwargs["ssl"] = True
     kwargs["ssl_ca_certs"] = ca_path
   client = redis.Redis(**kwargs)
@@ -87,7 +87,7 @@ finally:
   # Clear bundled mixer cache via a mixer pod in namespace 'website' (which has
   # mixer-redis-auth mounted and REDIS_INFO configured).
   local MIXER_POD_NAME
-  MIXER_POD_NAME=$(kubectl get pods -n website -l app.kubernetes.io/name=mixer -o=jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  MIXER_POD_NAME=$(kubectl get pods -n website -l app.kubernetes.io/name=mixer --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
   if [ -n "$MIXER_POD_NAME" ]; then
     echo "--- Clearing bundled mixer cache for Project: $PROJECT_ID, Cluster: $CLUSTER_NAME, Location: $LOCATION using pod: $MIXER_POD_NAME ---"
     kubectl exec "$MIXER_POD_NAME" -n website -c mixer -- /go/bin/tools/clearcache
@@ -106,7 +106,7 @@ clear_mixer_cache() {
   gcloud container clusters get-credentials "$CLUSTER_NAME" --location="$LOCATION" --project="$PROJECT_ID"
 
   local POD_NAME
-  POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer -o=jsonpath='{.items[0].metadata.name}')
+  POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}')
   if [ -z "$POD_NAME" ]; then
     echo "Error: Could not find mixer pod in namespace 'mixer'. Exiting."
     return 1
