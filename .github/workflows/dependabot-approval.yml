@@ -79,8 +79,8 @@ env:
     modified
     stuck
     ignore
-  # Dequeue a PR as 'conflict' if it's still behind master this long after
-  # a rebase request.
+  # How long to wait after a rebase request before falling back to recreate,
+  # and after a recreate request before dequeuing the PR as 'conflict'.
   REBASE_TIMEOUT_MINUTES: 15
   # Dequeue the active PR as 'stuck' if it has had no new commit, robot
   # comment, or activation for this long.
@@ -255,9 +255,11 @@ jobs:
               return 0
             fi
 
-            # If a rebase request was not successful, remove from the queue.
-            if rebase_request_timed_out "$pr"; then
-              dequeue_pr "$pr_url" "conflict" "Dependabot didn't rebase it"
+            # If both rebase and recreate requests failed, remove from the
+            # queue.
+            if recreate_request_timed_out "$pr"; then
+              dequeue_pr "$pr_url" "conflict" \
+                "Dependabot didn't rebase or recreate it"
               echo "freed"
               return 0
             fi
@@ -294,9 +296,18 @@ jobs:
               return 0
             fi
 
-            # If a rebase is already in progress, wait for Dependabot to push.
+            # If a rebase request timed out without updating the branch, fall
+            # back to recreate before giving up on the PR.
+            if pr_needs_recreate_fallback "$pr"; then
+              request_recreate "$pr_url"
+              echo "active"
+              return 0
+            fi
+
+            # If a rebase or recreate is already in progress, wait for
+            # Dependabot to push.
             if pr_is_behind_base "$pr"; then
-              log "Waiting for Dependabot rebase on $pr_url"
+              log "Waiting for Dependabot sync on $pr_url"
               echo "active"
               return 0
             fi
@@ -454,8 +465,7 @@ jobs:
           }
 
           # True if the branch is still behind master after
-          # REBASE_TIMEOUT_MINUTES since "@dependabot rebase" was posted
-          # (typically a merge conflict Dependabot cannot resolve).
+          # REBASE_TIMEOUT_MINUTES since "@dependabot rebase" was posted.
           rebase_request_timed_out() {
             local pr="$1"
             pr_is_behind_base "$pr" || return 1
@@ -465,15 +475,40 @@ jobs:
             is_older_than_minutes "$rebase_at" "$REBASE_TIMEOUT_MINUTES"
           }
 
-          # True if the branch is behind master and no "@dependabot rebase" has
-          # been requested yet on the latest commit.
+          # True if the branch is still behind master after
+          # REBASE_TIMEOUT_MINUTES since "@dependabot recreate" was posted
+          # (typically a merge conflict Dependabot cannot resolve).
+          recreate_request_timed_out() {
+            local pr="$1"
+            pr_is_behind_base "$pr" || return 1
+            local recreate_at
+            recreate_at=$(
+              last_comment_since_latest_commit "$pr" "@dependabot recreate")
+            is_older_than_minutes "$recreate_at" "$REBASE_TIMEOUT_MINUTES"
+          }
+
+          # True if the branch is behind master and neither "@dependabot rebase"
+          # nor "@dependabot recreate" has been requested on the latest commit.
           pr_needs_rebase_comment() {
             local pr="$1"
             pr_is_behind_base "$pr" || return 1
-            local rebase_at
+            local rebase_at recreate_at
             rebase_at=$(
               last_comment_since_latest_commit "$pr" "@dependabot rebase")
-            [[ -z "$rebase_at" ]]
+            recreate_at=$(
+              last_comment_since_latest_commit "$pr" "@dependabot recreate")
+            [[ -z "$rebase_at" && -z "$recreate_at" ]]
+          }
+
+          # True if a rebase request timed out and "@dependabot recreate" has
+          # not been requested yet on the latest commit.
+          pr_needs_recreate_fallback() {
+            local pr="$1"
+            rebase_request_timed_out "$pr" || return 1
+            local recreate_at
+            recreate_at=$(
+              last_comment_since_latest_commit "$pr" "@dependabot recreate")
+            [[ -z "$recreate_at" ]]
           }
 
           # Measures from the newest of: latest commit, activation time, or
@@ -598,6 +633,15 @@ jobs:
             gh pr comment "$pr_url" --body "@dependabot rebase" >&2
           }
 
+          # Fallback when rebase times out (for example, Dependabot silently
+          # ignoring rebase on older PRs or dropped webhooks). Safe here
+          # because non-Dependabot commits are already dequeued before syncing.
+          request_recreate() {
+            local pr_url="$1"
+            log "Requesting Dependabot recreate on $pr_url"
+            gh pr comment "$pr_url" --body "@dependabot recreate" >&2
+          }
+
           request_gcbrun() {
             local pr_url="$1"
             log "Posting /gcbrun on $pr_url"
@@ -684,7 +728,7 @@ jobs:
           # Prints the timestamp of the latest robot comment starting with
           # <prefix> posted since the PR's latest commit (and since activation,
           # if known), or empty. Restricting to robotLogin prevents outsiders
-          # on a public repo from spoofing /gcbrun or @dependabot rebase.
+          # on a public repo from spoofing /gcbrun or @dependabot commands.
           last_comment_since_latest_commit() {
             local pr="$1"
             local prefix="$2"

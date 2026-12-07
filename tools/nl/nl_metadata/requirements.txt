@@ -1,9 +1,15 @@
 datacommons-client
 google-api-core
-google-cloud
 google-cloud-bigquery
 google-cloud-storage
 google-genai
-pandas
+pandas>=2.2.2
 pydantic
 python-dotenv
+
+# Minimum versions for transitive security fixes
+anyio>=4.14.2
+certifi>=2026.10.18
+protobuf>=6.33.5
+pyasn1>=0.6.5
+urllib3>=2.8.0

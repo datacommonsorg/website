@@ -18,7 +18,8 @@ steps:
     id: BUILD
     args:
       - build
-      - --tag=us-west1-docker.pkg.dev/datcom-ci/cloud-run-source-deploy/nl-metadata-image:latest
+      - --pull
+      - --tag=us-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest
       - "."
     dir: "tools/nl/nl_metadata"
 
@@ -27,7 +28,7 @@ steps:
     id: PUSH
     args:
       - push
-      - "us-west1-docker.pkg.dev/datcom-ci/cloud-run-source-deploy/nl-metadata-image:latest"
+      - "us-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest"
     wait_for:
       - BUILD
 
@@ -40,7 +41,7 @@ steps:
       - jobs
       - update
       - stat-var-metadata-generator
-      - '--image=us-west1-docker.pkg.dev/datcom-ci/cloud-run-source-deploy/nl-metadata-image:latest'
+      - '--image=us-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest'
       - '--region=us-central1'
       - '--project=datcom-nl'
     wait_for:
