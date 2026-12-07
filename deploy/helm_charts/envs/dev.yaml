@@ -31,8 +31,8 @@ website:
     configFile: |
       {
         "us-central1": {
-          "host": "10.245.59.179",
-          "port": "6379"
+          "host": "10.210.49.179",
+          "port": "6378"
         }
       }
 
@@ -44,8 +44,8 @@ mixer:
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.60.165.235"
-          port: "6379"
+          host: "10.196.102.219"
+          port: "6378"
   enableOtlp: true
 
 serviceAccount:
