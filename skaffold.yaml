@@ -103,6 +103,8 @@ profiles:
               - deploy/helm_charts/envs/dev.yaml
             setValues:
               serviceAccount.name: website-ksa
+            setValueTemplates:
+              website.githash: '{{ default "" .WEBSITE_GITHASH }}'
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
@@ -127,7 +129,8 @@ profiles:
               mixer.serviceName: "website-esp.endpoints.datcom-website-dev.cloud.goog"
               serviceGroups.recon.enableEmbeddingsSidecar: "false"
               serviceGroups.default.enableEmbeddingsSidecar: "false"
-              mixer.githash: ${MIXER_GITHASH}
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
   - name: mixer-dev
     customActions:
       - name: deploy-cloud-esp-mixer-dev
@@ -151,12 +154,8 @@ profiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
               kgStoreConfig.bigqueryVersion: mixer/deploy/storage/bigquery.version
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
-            setValues:
-              serviceAccount.name: mixer-ksa
-              ingress.enabled: "true"
-              mixer.hostProject: "datcom-mixer-dev-316822"
-              mixer.serviceName: "dev.api.datacommons.org"
-              mixer.githash: ${MIXER_GITHASH}
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
 
   - name: website-autopush
     customActions:
@@ -187,7 +186,8 @@ profiles:
               - deploy/helm_charts/envs/autopush.yaml
             setValues:
               serviceAccount.name: website-ksa
-              website.githash: ${WEBSITE_GITHASH}
+            setValueTemplates:
+              website.githash: '{{ default "" .WEBSITE_GITHASH }}'
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
@@ -208,11 +208,12 @@ profiles:
               serviceAccount.name: website-ksa
               ingress.enabled: "true"
               mixer.useRedis: "true"
-              mixer.githash: ${MIXER_GITHASH}
               mixer.hostProject: "datcom-website-autopush"
               mixer.serviceName: "website-esp.endpoints.datcom-website-autopush.cloud.goog"
               serviceGroups.recon.enableEmbeddingsSidecar: "false"
               serviceGroups.default.enableEmbeddingsSidecar: "false"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
   - name: mixer-autopush
     customActions:
       - name: deploy-cloud-esp-mixer-autopush
@@ -245,14 +246,8 @@ profiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
               kgStoreConfig.bigqueryVersion: mixer/deploy/storage/bigquery.version
-            setValues:
-              serviceAccount.name: mixer-ksa
-              ingress.enabled: "true"
-              mixer.githash: ${MIXER_GITHASH}
-              mixer.hostProject: "datcom-mixer-autopush"
-              project: datcom-mixer-autopush
-              cluster_prefix: mixer
-              mixer.serviceName: "autopush.api.datacommons.org"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
 
   - name: website-staging
     customActions:
@@ -292,7 +287,8 @@ profiles:
               - deploy/helm_charts/envs/staging.yaml
             setValues:
               serviceAccount.name: website-ksa
-              website.githash: ${WEBSITE_GITHASH}
+            setValueTemplates:
+              website.githash: '{{ default "" .WEBSITE_GITHASH }}'
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
@@ -314,12 +310,13 @@ profiles:
               serviceAccount.name: website-ksa
               ingress.enabled: "true"
               mixer.useRedis: "true"
-              mixer.githash: ${MIXER_GITHASH}
               mixer.hostProject: "datcom-website-staging"
               project: "datcom-website-staging"
               mixer.serviceName: "website-esp.endpoints.datcom-website-staging.cloud.goog"
               serviceGroups.recon.enableEmbeddingsSidecar: "false"
               serviceGroups.default.enableEmbeddingsSidecar: "false"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
   - name: mixer-staging
     customActions:
       - name: deploy-cloud-esp-mixer-staging
@@ -352,13 +349,8 @@ profiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
               kgStoreConfig.bigqueryVersion: mixer/deploy/storage/bigquery.version
-            setValues:
-              serviceGroups.svg.nodePool: pool-2
-              serviceAccount.name: mixer-ksa
-              ingress.enabled: "true"
-              mixer.githash: ${MIXER_GITHASH}
-              mixer.hostProject: "datcom-mixer-staging"
-              mixer.serviceName: "staging.api.datacommons.org"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
   - name: mixer-prod
     customActions:
       - name: deploy-cloud-esp-mixer-prod
@@ -382,12 +374,8 @@ profiles:
               kgStoreConfig.baseBigtableInfo: mixer/deploy/storage/base_bigtable_info.yaml
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
               kgStoreConfig.bigqueryVersion: mixer/deploy/storage/bigquery.version
-            setValues:
-              serviceAccount.name: mixer-ksa
-              ingress.enabled: "true"
-              mixer.githash: ${MIXER_GITHASH}
-              mixer.hostProject: "datcom-mixer"
-              mixer.serviceName: "api.datacommons.org"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
 
   - name: website-prod
     customActions:
@@ -427,7 +415,8 @@ profiles:
               - deploy/helm_charts/envs/prod.yaml
             setValues:
               serviceAccount.name: website-ksa
-              website.githash: ${WEBSITE_GITHASH}
+            setValueTemplates:
+              website.githash: '{{ default "" .WEBSITE_GITHASH }}'
           - name: dc-mixer
             chartPath: mixer/deploy/helm_charts/mixer
             valuesFiles:
@@ -448,9 +437,10 @@ profiles:
               serviceAccount.name: website-ksa
               ingress.enabled: "true"
               mixer.useRedis: "false"
-              mixer.githash: ${MIXER_GITHASH}
               mixer.hostProject: "datcom-website-prod"
               project: "datcom-website-prod"
               mixer.serviceName: "website-esp.endpoints.datcom-website-prod.cloud.goog"
               serviceGroups.recon.enableEmbeddingsSidecar: "false"
               serviceGroups.default.enableEmbeddingsSidecar: "false"
+            setValueTemplates:
+              mixer.githash: '{{ default "" .MIXER_GITHASH }}'
