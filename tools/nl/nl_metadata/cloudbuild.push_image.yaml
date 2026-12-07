@@ -19,8 +19,7 @@ steps:
     args:
       - build
       - --pull
-      - --no-cache
-      - --tag=us-west1-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest
+      - --tag=us-docker.pkg.dev/datcom-ci/datcom-tools/nl-metadata-image:latest
       - "."
     dir: "tools/nl/nl_metadata"
 
