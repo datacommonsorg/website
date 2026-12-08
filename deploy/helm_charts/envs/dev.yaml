@@ -28,6 +28,7 @@ website:
   replicas: 5
   redis:
     enabled: true
+    authSecretName: "website-redis-auth"
     configFile: |
       {
         "us-central1": {
@@ -41,6 +42,7 @@ mixer:
   hostProject: "datcom-website-dev"
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"

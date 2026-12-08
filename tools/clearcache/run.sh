@@ -34,20 +34,61 @@ install_yq() {
   fi
 }
 
+# Return the first Ready, non-Terminating pod matching the given namespace and label selector.
+get_ready_pod() {
+  local NAMESPACE=$1
+  local SELECTOR=$2
+  kubectl get pods -n "$NAMESPACE" -l "$SELECTOR" \
+    -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.deletionTimestamp}{"\t"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}' \
+    | awk -F'\t' '$2 == "" && $3 == "True" {print $1; exit}'
+}
+
+# Run /go/bin/tools/clearcache inside a mixer pod.
+# Newer mixer pods (with REDIS_INFO / AUTH / TLS support) resolve host & creds from env.
+# If an older pre-AUTH/TLS mixer release is running (e.g. staging->prod promotion or rollback),
+# fall back to --redis_host ONLY when the binary explicitly reports "Redis host not specified".
+exec_mixer_clearcache() {
+  local NAMESPACE=$1
+  local POD_NAME=$2
+  local REDIS_REGION=$3
+
+  local OUTPUT STATUS=0
+  OUTPUT=$(kubectl exec "$POD_NAME" -n "$NAMESPACE" -c mixer -- /go/bin/tools/clearcache 2>&1) || STATUS=$?
+  echo "$OUTPUT"
+  if [ "$STATUS" -eq 0 ]; then
+    return 0
+  fi
+
+  if [[ "$OUTPUT" == *"Redis host not specified"* ]]; then
+    echo "Detected legacy mixer clearcache binary; falling back to --redis_host lookup..."
+    local LEGACY_HOST
+    LEGACY_HOST=$(gcloud redis instances describe mixer-cache --region="$REDIS_REGION" --format="get(host)" 2>/dev/null || true)
+    if [ -z "$LEGACY_HOST" ]; then
+      echo "Error: Legacy fallback failed — could not find Redis instance 'mixer-cache' in region '$REDIS_REGION'."
+      return 1
+    fi
+    kubectl exec "$POD_NAME" -n "$NAMESPACE" -c mixer -- /go/bin/tools/clearcache --redis_host="$LEGACY_HOST"
+    return $?
+  fi
+
+  return "$STATUS"
+}
+
 # Function to clear the website cache
 clear_website_cache() {
   local PROJECT_ID=$1
   local CLUSTER_NAME=$2
   local LOCATION=$3
+  local REDIS_REGION=${4:-$LOCATION}
 
   echo "--- Clearing website cache for Project: $PROJECT_ID, Cluster: $CLUSTER_NAME, Location: $LOCATION ---"
   gcloud config set project "$PROJECT_ID"
   gcloud container clusters get-credentials "$CLUSTER_NAME" --location="$LOCATION" --project="$PROJECT_ID"
 
   local POD_NAME
-  POD_NAME=$(kubectl get pods -n website -l app=website-app --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}')
+  POD_NAME=$(get_ready_pod website app=website-app)
   if [ -z "$POD_NAME" ]; then
-    echo "Error: Could not find website-app pod in namespace 'website'. Exiting."
+    echo "Error: Could not find Ready website-app pod in namespace 'website'. Exiting."
     return 1
   fi
 
@@ -87,10 +128,10 @@ finally:
   # Clear bundled mixer cache via a mixer pod in namespace 'website' (which has
   # mixer-redis-auth mounted and REDIS_INFO configured).
   local MIXER_POD_NAME
-  MIXER_POD_NAME=$(kubectl get pods -n website -l app.kubernetes.io/name=mixer --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  MIXER_POD_NAME=$(get_ready_pod website app.kubernetes.io/name=mixer || true)
   if [ -n "$MIXER_POD_NAME" ]; then
     echo "--- Clearing bundled mixer cache for Project: $PROJECT_ID, Cluster: $CLUSTER_NAME, Location: $LOCATION using pod: $MIXER_POD_NAME ---"
-    kubectl exec "$MIXER_POD_NAME" -n website -c mixer -- /go/bin/tools/clearcache
+    exec_mixer_clearcache website "$MIXER_POD_NAME" "$REDIS_REGION"
     echo "--- Bundled mixer cache clearing complete for $PROJECT_ID ---"
   fi
 }
@@ -100,20 +141,21 @@ clear_mixer_cache() {
   local PROJECT_ID=$1
   local CLUSTER_NAME=$2
   local LOCATION=$3
+  local REDIS_REGION=${4:-$LOCATION}
 
   echo "--- Clearing mixer cache for Project: $PROJECT_ID, Cluster: $CLUSTER_NAME, Location: $LOCATION ---"
   gcloud config set project "$PROJECT_ID"
   gcloud container clusters get-credentials "$CLUSTER_NAME" --location="$LOCATION" --project="$PROJECT_ID"
 
   local POD_NAME
-  POD_NAME=$(kubectl get pods -n mixer -l app.kubernetes.io/name=mixer --field-selector=status.phase=Running -o=jsonpath='{.items[0].metadata.name}')
+  POD_NAME=$(get_ready_pod mixer app.kubernetes.io/name=mixer)
   if [ -z "$POD_NAME" ]; then
-    echo "Error: Could not find mixer pod in namespace 'mixer'. Exiting."
+    echo "Error: Could not find Ready mixer pod in namespace 'mixer'. Exiting."
     return 1
   fi
 
   echo "Clearing Redis cache for $PROJECT_ID/$CLUSTER_NAME/$LOCATION using pod: $POD_NAME"
-  kubectl exec "$POD_NAME" -n mixer -c mixer -- /go/bin/tools/clearcache
+  exec_mixer_clearcache mixer "$POD_NAME" "$REDIS_REGION"
   echo "--- Mixer cache clearing complete for $PROJECT_ID ---"
 }
 

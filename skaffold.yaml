@@ -116,6 +116,7 @@ profiles:
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
             setValues:
               mixer.redis.enabled: true
+              mixer.redis.authSecretName: "mixer-redis-auth"
               mixer.redis.configFile: |
                 instances:
                   - region: "us-central1"
