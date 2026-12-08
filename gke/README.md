@@ -82,14 +82,10 @@ You should have owner/editor role to perform the following tasks.
    ```
 
 1. (Optional) If you're using multiple clusters, run the following script to
-   setup multi-cluster ingress and services. Use the "-n" flag to include the nodejs server in the setup.
+   setup multi-cluster ingress and services.
 
    ```bash
-   # Set up multi-cluster ingress and service WITHOUT nodejs
    ./setup_config_cluster.sh <ENV> <REGION>
-
-   # Set up multi-cluster ingress and service WITH nodejs
-   ./setup_config_cluster.sh <ENV> <REGION> -n
    ```
 
 ## Agentic apps / Discover runtime configuration and emergency off switch
@@ -147,25 +143,39 @@ When agentic apps are enabled on an environment (`agentic.enabled: true`), you c
    - **Keep Discover UI online with chat disabled (no PR required):** Set `"chat": { "enabled": false, ... }` in `gs://<CONFIG_BUCKET>/agent-config.json` (validating with `python3 -m json.tool` first), upload to GCS, and restart `website-agentic-apps` across every regional cluster as shown above (ensure any ad-hoc `ENABLE_CHAT` env override has been cleared with `ENABLE_CHAT-`). Set `"enabled": true` and restart all clusters to restore chat.
    - **Remove the deployment and routes (via Helm in Git):** Set `agentic.discover.enabled: false` in `deploy/helm_charts/envs/<ENV>.yaml` to remove the `discover` container and `agentic.discover.basePath` Ingress paths, or set `agentic.enabled: false` to remove the `website-agentic-apps` Deployment, `website-agentic-service` Service, and agentic Ingress paths entirely.
 
-### Daily Gemini token budget
+### Gemini token budgets
 
-When `agentic.enabled` and `agentic.discover.enabled` are `true`, the Helm chart requires both `agentic.discover.dailyTokenBudget` (environment-wide daily Gemini token cap) and `agentic.clusterCount` (matching the environment's cluster target count in `deploy/helm_charts/clouddeploy.yaml`, e.g., `1` for autopush/staging and `2` for multi-cluster prod). Each `discover` pod receives `DAILY_TOKEN_BUDGET_PER_INSTANCE = floor(dailyTokenBudget / (agentic.replicas * agentic.clusterCount))` and tracks an independent in-memory counter resetting at UTC midnight.
+When `agentic.enabled` and `agentic.discover.enabled` are `true`, the Helm chart requires both `agentic.discover.dailyTokenBudget` (environment-wide rolling 24-hour Gemini token cap) and `agentic.clusterCount` (matching the environment's cluster target count in `deploy/helm_charts/clouddeploy.yaml`, e.g., `1` for autopush/staging and `2` for multi-cluster prod). An optional `agentic.discover.hourlyTokenBudget` configures a rolling 1-hour burst cap; when omitted or `null`, `HOURLY_TOKEN_BUDGET_PER_INSTANCE` is omitted and only the daily cap applies. When set, `hourlyTokenBudget` must be strictly less than `dailyTokenBudget` (both globally and after per-pod floor division).
 
-- **Adjust or disable out-of-band (restarts pods and resets in-memory UTC-day counters to `0`):** Run against **every** regional cluster in the environment (overwritten by the next Cloud Deploy release unless also updated in `deploy/helm_charts/envs/<ENV>.yaml`):
+Each `discover` pod receives `DAILY_TOKEN_BUDGET_PER_INSTANCE = floor(dailyTokenBudget / (agentic.replicas * agentic.clusterCount))` (and, when configured, `HOURLY_TOKEN_BUDGET_PER_INSTANCE = floor(hourlyTokenBudget / (agentic.replicas * agentic.clusterCount))`) and tracks its own in-memory rolling windows (not shared across pods; `1,440 x 1-min` and `60 x 1-min` monotonic ring buffers). Capacity recovers gradually as older 1-minute buckets expire rather than resetting at UTC midnight. Pod restarts reset both rolling counters **and** threshold cooldown timers to `0`.
 
-  ```bash
-  for REGION in <REGIONS>; do
-    gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+- **Do NOT lower token caps to halt active runaway spend:** Because `kubectl set env` triggers a rolling pod restart, it resets in-memory rolling counters and threshold cooldown timers to `0` on the new pods, allowing a fresh burst up to the lowered cap. To stop active runaway spend immediately, set `ENABLE_CHAT=false` (or scale `website-agentic-apps` to `0`) as documented above.
 
-    # Raise or lower the per-pod cap (must be a positive integer)
-    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE=<TOKENS_PER_POD>
+- **Adjust or disable out-of-band (restarts pods and resets in-memory rolling counters and threshold cooldown timers to `0`):** Run against **every** regional cluster in the environment (overwritten by the next Cloud Deploy release unless also updated in `deploy/helm_charts/envs/<ENV>.yaml`). Pass both variables in a single `kubectl set env` call when updating both caps to avoid double rolling restarts and transient `HOURLY >= DAILY` startup warnings; omit either variable to adjust or disable only one cap:
 
-    # Disable token-budget enforcement (do NOT set "=0", which fails startup validation)
-    kubectl set env deployment/website-agentic-apps -n website -c discover DAILY_TOKEN_BUDGET_PER_INSTANCE-
-  done
-  ```
+  - **Raise or lower per-pod cap(s)** (must be positive integers; keep `HOURLY < DAILY` when both are set):
 
-- **Out-of-band scaling:** Manually increasing replicas (`kubectl scale`) or adding a cluster does **not** recalculate `DAILY_TOKEN_BUDGET_PER_INSTANCE` on running pods, which temporarily multiplies the effective environment cap until `agentic.replicas` / `agentic.clusterCount` are updated in `deploy/helm_charts/envs/<ENV>.yaml` and redeployed.
+    ```bash
+    for REGION in <REGIONS>; do
+      gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+      kubectl set env deployment/website-agentic-apps -n website -c discover \
+        DAILY_TOKEN_BUDGET_PER_INSTANCE=<DAILY_TOKENS_PER_POD> \
+        HOURLY_TOKEN_BUDGET_PER_INSTANCE=<HOURLY_TOKENS_PER_POD>
+    done
+    ```
+
+  - **Disable token-budget enforcement** (do **not** set `=0`, which fails startup validation and crash-loops pods):
+
+    ```bash
+    for REGION in <REGIONS>; do
+      gcloud container clusters get-credentials website-${REGION} --region=${REGION} --project=<PROJECT_ID>
+      kubectl set env deployment/website-agentic-apps -n website -c discover \
+        DAILY_TOKEN_BUDGET_PER_INSTANCE- \
+        HOURLY_TOKEN_BUDGET_PER_INSTANCE-
+    done
+    ```
+
+- **Out-of-band scaling:** Manually increasing replicas (`kubectl scale`) or adding a cluster does **not** recalculate `DAILY_TOKEN_BUDGET_PER_INSTANCE` or `HOURLY_TOKEN_BUDGET_PER_INSTANCE` on running pods, which temporarily multiplies the effective environment cap(s) until `agentic.replicas` / `agentic.clusterCount` are updated in `deploy/helm_charts/envs/<ENV>.yaml` and redeployed.
 
 ### Cloud Armor reCAPTCHA Enterprise WAF keys
 
@@ -216,7 +226,7 @@ where `<ENV>` refers to the name of the instance, `<REGION>` is the region of th
 
 ## Update cluster config
 
-If multi-cluster ingress, multi-cluster services, or their `BackendConfig` resources need to be updated, run the following command against the Fleet **config cluster** region (for example, `us-central1`). In multi-region environments (such as `prod`), the script automatically discovers all other `READY` Fleet member clusters matching `cluster_prefix` (for example, `website-us-west1`), runs all live `BackendConfig` guards and `--dry-run` diffs across every cluster, and applies `backendconfig.yaml` to non-config member clusters **before** applying `MultiClusterIngress`, `MultiClusterService`, and `BackendConfig` to the Fleet config cluster. Pass `-n` only if the environment runs the Node.js server, and pass `-d` / `--dry-run` to run all validations and live guards and preview changes with `kubectl diff` without applying. By default, the script fails fast if the resolved static IP or `ingress.certName` (`pre-shared-certs`) differs from live `website-mci`; pass `-f` only when intentionally rotating the ingress static IP, or `--force-cert-change` only when intentionally updating TLS certificates.
+If multi-cluster ingress, multi-cluster services, or their `BackendConfig` resources need to be updated, run the following command against the Fleet **config cluster** region (for example, `us-central1`). In multi-region environments (such as `prod`), the script automatically discovers all other `READY` Fleet member clusters matching `cluster_prefix` (for example, `website-us-west1`), runs all live `BackendConfig` guards and `--dry-run` diffs across every cluster, and applies `backendconfig.yaml` to non-config member clusters **before** applying `MultiClusterIngress`, `MultiClusterService`, and `BackendConfig` to the Fleet config cluster. Pass `-d` / `--dry-run` to run all validations and live guards and preview changes with `kubectl diff` without applying. By default, the script fails fast if the resolved static IP or `ingress.certName` (`pre-shared-certs`) differs from live `website-mci`; pass `-f` only when intentionally rotating the ingress static IP, or `--force-cert-change` only when intentionally updating TLS certificates.
 
 ```bash
 ./update_config_cluster.sh -e <ENV> -l <REGION>
@@ -230,7 +240,7 @@ where `<ENV>` refers to the name of the instance and `<REGION>` is the region of
 
 ## Add a cron testing job
 
-Note: By default, the added cron testing job will run every 4 hours. If you want the job to run on a different schedule, update the `schedule` field in [cron_testing_job.yaml.tpl](./cron_testing_job.yaml.tpl) before setting up the job. Specific test suites (Sanity, Adversarial, Node.js Query) can be controlled via `enableSanity`, `enableAdversarial`, and `enableNodejs` under `cronTesting` in the environment Helm charts. Note that `enableNodejs` defaults to `false` pending Node.js server deprecation.
+Note: By default, the added cron testing job will run every 4 hours. If you want the job to run on a different schedule, update the `schedule` field in [cron_testing_job.yaml.tpl](./cron_testing_job.yaml.tpl) before setting up the job. Specific test suites (Sanity, Adversarial) can be controlled via `enableSanity` and `enableAdversarial` under `cronTesting` in the environment Helm charts.
 
 To set up cron testing for a cluster, run:
 

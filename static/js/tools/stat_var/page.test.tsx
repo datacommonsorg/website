@@ -15,7 +15,7 @@
  */
 
 import { render, waitFor } from "@testing-library/react";
-import axios from "axios";
+import axios, { AxiosRequestConfig } from "axios";
 import React from "react";
 
 import { getStatVarInfo } from "../../shared/util";
@@ -55,7 +55,7 @@ describe("Page", () => {
       resolveUrls = resolve;
     });
 
-    mockedAxios.get.mockImplementation((url, config) => {
+    mockedAxios.get.mockImplementation((url, config?: AxiosRequestConfig) => {
       if (url.startsWith("/api/node/propvals/in")) {
         return Promise.resolve({ data: {} }) as ReturnType<typeof axios.get>;
       }
@@ -125,7 +125,7 @@ describe("Page", () => {
       resolveUrls = resolve;
     });
 
-    mockedAxios.get.mockImplementation((url, config) => {
+    mockedAxios.get.mockImplementation((url, config?: AxiosRequestConfig) => {
       if (url.startsWith("/api/node/propvals/in")) {
         return Promise.resolve({ data: {} }) as ReturnType<typeof axios.get>;
       }

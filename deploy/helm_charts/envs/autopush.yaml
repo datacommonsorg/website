@@ -108,8 +108,6 @@ serviceGroups:
 cronTesting:
   enabled: true
   webApiRoot: "http://website-service:8080"
-  nodejsApiRoot: "http://website-nodejs-service:8080"
-  enableNodejs: false # temporarily turned down pending nodejs server deprecation
   nodePool: "pool-1"
   schedule: "0 */12 * * *"
 
@@ -136,8 +134,11 @@ agentic:
     cpu: "1"
     memory: "1G"
     modelArmorTemplateId: "discover-autopush"
-    configBucket: "datcom-website-autopush-discover-config"
-    # Environment-wide daily Gemini token cap (1.2B/day = 600M/pod across 2 pods in 1 cluster; 50M/hr x 24h).
+    configGcsDir: "datcom-website-autopush-resources/discover-configs"
+    # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
+    # - 24h: 1.2B = 600M/pod across 2 pods in 1 cluster
+    # - 1h: 60M = 30M/pod across 2 pods in 1 cluster
     dailyTokenBudget: 1200000000
+    hourlyTokenBudget: 60000000
     webComponentUrl: "https://autopush.datacommons.org/datacommons.js"
     webComponentApiRoot: "https://autopush.datacommons.org"

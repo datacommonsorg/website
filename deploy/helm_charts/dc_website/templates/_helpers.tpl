@@ -99,6 +99,53 @@ Expects a dict with "name" (values path for error messages) and "value".
 {{- end -}}
 
 {{/*
+Validate a GCS bucket name: 3-222 chars of [a-z0-9._-], starting and ending
+with [a-z0-9], with 1-63 char dot-separated labels (caps dotless buckets at 63
+chars and rejects consecutive dots).
+Expects a dict with "name" (values path) and "value" (bucket string).
+*/}}
+{{- define "dc-website.validateGcsBucketName" -}}
+{{- $bucket := .value -}}
+{{- $validShape := regexMatch "^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$" $bucket -}}
+{{- $validLabels := regexMatch "^[a-z0-9_-]{1,63}(\\.[a-z0-9_-]{1,63})*$" $bucket -}}
+{{- if not (and $validShape $validLabels) -}}
+  {{- fail (printf "Invalid %s: bucket %q must be 3-222 chars of [a-z0-9._-], start/end with [a-z0-9], with 1-63 char dot-separated labels" .name $bucket) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate an optional GCS directory ("<bucket>" or "<bucket>/<prefix>") holding
+Discover runtime config (agent-config.json and optional prompts/*.md).
+Expects a dict with "name" (values path for error messages) and "value".
+*/}}
+{{- define "dc-website.validateConfigGcsDir" -}}
+{{- $name := .name -}}
+{{- $dir := .value -}}
+{{- if and (not (kindIs "invalid" $dir)) (not (kindIs "string" $dir)) -}}
+  {{- fail (printf "Invalid %s %#v: must be a string" $name $dir) -}}
+{{- end -}}
+{{- if $dir -}}
+  {{- if contains "://" $dir -}}
+    {{- fail (printf "Invalid %s %q: omit the URI scheme (e.g. 'gs://')" $name $dir) -}}
+  {{- end -}}
+  {{- if or (hasPrefix "/" $dir) (hasSuffix "/" $dir) (contains "//" $dir) -}}
+    {{- fail (printf "Invalid %s %q: must not have leading, trailing, or consecutive '/'" $name $dir) -}}
+  {{- end -}}
+  {{- if regexMatch "[\\s?#\\\\]" $dir -}}
+    {{- fail (printf "Invalid %s %q: must not contain whitespace, '?', '#', or '\\'" $name $dir) -}}
+  {{- end -}}
+  {{- if hasSuffix ".json" (lower $dir) -}}
+    {{- fail (printf "Invalid %s %q: pass a directory prefix, not a .json object path" $name $dir) -}}
+  {{- end -}}
+  {{- $segments := splitList "/" $dir -}}
+  {{- include "dc-website.validateGcsBucketName" (dict "name" $name "value" (first $segments)) -}}
+  {{- if or (has "." $segments) (has ".." $segments) -}}
+    {{- fail (printf "Invalid %s %q: must not contain '.' or '..' path segments" $name $dir) -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Selector labels
 */}}
 {{- define "dc-website.selectorLabels" -}}
@@ -160,25 +207,27 @@ Expects a dict with "name" (values path for error messages) and "value".
 {{- end }}
 
 {{/*
-Compute DAILY_TOKEN_BUDGET_PER_INSTANCE for each Discover pod by splitting the
-environment-wide daily Gemini token budget evenly across all pods in all
-deployed clusters (agentic.replicas * agentic.clusterCount), using integer floor
-division so the sum across all pods never exceeds the environment cap.
+Compute a per-pod Gemini token budget for each Discover pod by splitting an
+environment-wide budget evenly across all pods in all deployed clusters
+(agentic.replicas * agentic.clusterCount), using integer floor division so the
+sum across all pods never exceeds the environment cap.
+Expects a dict with "root" (chart root context), "name" (values path for error
+messages), and "value" (raw Helm value).
 Returns a plain integer string (not scientific notation).
 */}}
-{{- define "dc-website.discoverDailyTokenBudgetPerInstance" -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.discover.dailyTokenBudget" "value" .Values.agentic.discover.dailyTokenBudget) -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .Values.agentic.replicas) -}}
-{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.clusterCount" "value" .Values.agentic.clusterCount) -}}
-{{- $budget := int64 .Values.agentic.discover.dailyTokenBudget -}}
-{{- $replicas := int64 .Values.agentic.replicas -}}
-{{- $clusters := int64 .Values.agentic.clusterCount -}}
+{{- define "dc-website.discoverTokenBudgetPerInstance" -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" .name "value" .value) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.replicas" "value" .root.Values.agentic.replicas) -}}
+{{- include "dc-website.validatePositiveInt" (dict "name" "agentic.clusterCount" "value" .root.Values.agentic.clusterCount) -}}
+{{- $budget := int64 .value -}}
+{{- $replicas := int64 .root.Values.agentic.replicas -}}
+{{- $clusters := int64 .root.Values.agentic.clusterCount -}}
 {{- $totalInstances := mul $replicas $clusters -}}
 {{- if or (le $totalInstances 0) (ne (div $totalInstances $replicas) $clusters) -}}
   {{- fail (printf "Invalid agentic instance count (%d replicas * %d clusters): overflow" $replicas $clusters) -}}
 {{- end -}}
 {{- if lt $budget $totalInstances -}}
-  {{- fail (printf "Invalid agentic.discover.dailyTokenBudget %d: must be >= total instances (%d = %d replicas * %d clusters)" $budget $totalInstances $replicas $clusters) -}}
+  {{- fail (printf "Invalid %s %d: must be >= total instances (%d = %d replicas * %d clusters)" .name $budget $totalInstances $replicas $clusters) -}}
 {{- end -}}
 {{- printf "%d" (div $budget $totalInstances) -}}
 {{- end }}

@@ -370,7 +370,10 @@ def log_mixer_response_id(result: Union[dict, Response]) -> None:
       log_payload[MIXER_RESPONSE_ID_FIELD] = ids
       logger.info(json.dumps(log_payload))
   except Exception as e:
-    logger.info(f"Error logging the mixer response ID for result {result}: {e}")
+    # Do not interpolate the cached result itself: it can be an arbitrarily large
+    # response body, and it does not belong in logs. Log only its type and the error.
+    logger.info("Error logging the mixer response ID for result of type %s: %s",
+                type(result).__name__, e)
 
 
 def _cache_wrapper(fn: Callable, cached_fn: Callable) -> Callable:

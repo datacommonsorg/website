@@ -21,10 +21,9 @@
 set -e
 
 function help {
-  echo "Usage: $0 -e <ENV> [-l <REGION>] [-n] [-f] [--force-cert-change] [-d|--dry-run]"
+  echo "Usage: $0 -e <ENV> [-l <REGION>] [-f] [--force-cert-change] [-d|--dry-run]"
   echo "  -e <ENV>             Instance environment as defined under ../deploy/helm_charts/envs"
   echo "  -l <REGION>          GKE region of the config cluster (default: us-central1)"
-  echo "  -n                   Setup nodejs service"
   echo "  -f                   Allow replacing a live website-mci static IP if it differs from resolved IP"
   echo "  --force-cert-change  Allow replacing live website-mci pre-shared-certs if they differ from ingress.certName"
   echo "  -d, --dry-run        Run all validations and live guards, then preview changes via kubectl diff without applying"
@@ -511,7 +510,7 @@ function warn_agentic_cluster_count_mismatch {
   local configured_count
   configured_count=$(get_helm_value '.agentic.clusterCount // ""')
   if [[ $AGENTIC_ENABLED == "true" && -n $configured_count && $configured_count != "null" && $configured_count != "$total_clusters" ]]; then
-    echo "Warning: agentic.clusterCount in $CONFIG_YAML is $configured_count, but discovered $total_clusters Fleet member cluster(s) matching '${CLUSTER_PREFIX}-*' in $PROJECT_ID (dailyTokenBudget per-pod math assumes $configured_count cluster(s))." >&2
+    echo "Warning: agentic.clusterCount in $CONFIG_YAML is $configured_count, but discovered $total_clusters Fleet member cluster(s) matching '${CLUSTER_PREFIX}-*' in $PROJECT_ID (dailyTokenBudget/hourlyTokenBudget per-pod math assumes $configured_count cluster(s))." >&2
   fi
 }
 
@@ -621,20 +620,16 @@ fi
 
 ENV=""
 LOCATION=""
-SETUP_NODEJS=""
 FORCE_IP_CHANGE=""
 DRY_RUN=""
 OPTIND=1
-while getopts ":e:l:nfdh?" OPTION; do
+while getopts ":e:l:fdh?" OPTION; do
   case $OPTION in
     e)
       ENV=$OPTARG
       ;;
     l)
       LOCATION=$OPTARG
-      ;;
-    n)
-      SETUP_NODEJS=true
       ;;
     f)
       FORCE_IP_CHANGE=true
@@ -785,11 +780,6 @@ cp mci.yaml.tpl mci.yaml
 IP="$IP" yq eval -i '.metadata.annotations."networking.gke.io/static-ip" = strenv(IP)' mci.yaml
 PRE_SHARED_CERTS="$PRE_SHARED_CERTS" yq eval -i '.metadata.annotations."networking.gke.io/pre-shared-certs" = strenv(PRE_SHARED_CERTS)' mci.yaml
 
-# Remove the Node.js route unless -n was specified.
-if [[ $SETUP_NODEJS != "true" ]]; then
-  yq eval -i 'del(.spec.template.spec.rules.[].http.paths[] | select(.backend.serviceName == "website-nodejs-mcs"))' mci.yaml
-fi
-
 # Populate or remove the agentic BackendConfig and Discover routes based on Helm config.
 if [[ $AGENTIC_ENABLED != "true" ]]; then
   yq eval -i 'select(.metadata.name != "backendconfig-agentic")' backendconfig.yaml
@@ -814,9 +804,6 @@ guard_live_mci_pre_shared_certs
 
 # Collect manifests to apply to the Fleet config cluster (or preview via kubectl diff in --dry-run mode).
 MANIFESTS=(backendconfig.yaml mci.yaml website_mcs.yaml)
-if [[ $SETUP_NODEJS == "true" ]]; then
-  MANIFESTS+=(website_nodejs_mcs.yaml)
-fi
 if [[ $AGENTIC_ENABLED == "true" ]]; then
   MANIFESTS+=(website_agentic_mcs.yaml)
 fi
