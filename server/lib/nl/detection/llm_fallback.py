@@ -67,12 +67,11 @@ def need_llm(heuristic: Detection, prev_uttr: Utterance,
   # 1. If there was no SV or prop.
   if _has_no_sv(heuristic, ctr) and _has_no_prop(heuristic, ctr):
 
-    # For OVERVIEW/SUPERLATIVE/EVENT_TYPE classifications, we don't have SVs,
+    # For OVERVIEW/SUPERLATIVE classifications, we don't have SVs,
     # exclude those.
-    has_sv_classification = any(
-        cl.type == ClassificationType.OVERVIEW or cl.type ==
-        ClassificationType.SUPERLATIVE or cl.type == ClassificationType.EVENT
-        for cl in heuristic.classifications)
+    has_sv_classification = any(cl.type == ClassificationType.OVERVIEW or
+                                cl.type == ClassificationType.SUPERLATIVE
+                                for cl in heuristic.classifications)
 
     # Does the query have more words beyond place names?
     has_more_words = bool(heuristic.places_detected.query_without_place_substr)

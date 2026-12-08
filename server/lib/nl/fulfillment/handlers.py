@@ -78,9 +78,6 @@ QUERY_HANDLERS = {
         QueryHandlerConfig(module=time_delta_across_places,
                            rank=6,
                            direct_fallback=QueryType.COMPARISON_ACROSS_PLACES),
-    QueryType.EVENT:
-        QueryHandlerConfig(module=None, rank=7,
-                           direct_fallback=QueryType.BASIC),
     QueryType.FILTER_WITH_SINGLE_VAR:
         QueryHandlerConfig(module=filter_with_single_var,
                            rank=8,
@@ -155,8 +152,6 @@ def _classification_to_query_type(cl: NLClassifier,
                                   uttr: Utterance) -> QueryType:
   if cl.type == ClassificationType.CONTAINED_IN:
     query_type = QueryType.BASIC
-  elif cl.type == ClassificationType.EVENT:
-    query_type = QueryType.EVENT
   elif cl.type == ClassificationType.SUPERLATIVE:
     query_type = QueryType.SUPERLATIVE
   elif cl.type == ClassificationType.SIMPLE:
@@ -203,9 +198,8 @@ def _classification_to_query_type(cl: NLClassifier,
     query_type = _maybe_remap_basic(uttr)
 
   if (params.is_special_dc(uttr.insight_ctx) and
-      query_type in [QueryType.EVENT, QueryType.SUPERLATIVE]):
+      query_type == QueryType.SUPERLATIVE):
     # Superlative introduces custom SVs not relevant for SDG.
-    # And we don't do event maps for SDG.
     query_type = QueryType.BASIC
 
   if (params.is_toolformer_mode(uttr.mode) and
