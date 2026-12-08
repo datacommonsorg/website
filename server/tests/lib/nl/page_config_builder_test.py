@@ -34,7 +34,6 @@ from server.lib.nl.fulfillment.types import PopulateState
 from server.tests.lib.nl.test_utterance import COMPARISON_UTTR
 from server.tests.lib.nl.test_utterance import CONTAINED_IN_UTTR
 from server.tests.lib.nl.test_utterance import CORRELATION_UTTR
-from server.tests.lib.nl.test_utterance import EVENT_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_PLACES_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_SVS_UTTR
 from server.tests.lib.nl.test_utterance import SIMPLE_PLACE_ONLY_UTTR
@@ -646,114 +645,6 @@ RANKING_ACROSS_SVS_CONFIG = """
  }
 """
 
-EVENT_CONFIG = """
- metadata {
-   place_dcid: "geoId/06"
-   event_type_spec {
-     key: "fire"
-     value {
-       id: "fire"
-       name: "Fire"
-       event_type_dcids: "WildlandFireEvent"
-       event_type_dcids: "WildfireEvent"
-       event_type_dcids: "FireEvent"
-       color: "#f9c532"
-       default_severity_filter {
-         prop: "area"
-         unit: "SquareKilometer"
-         lower_limit: 25.0
-         upper_limit: 1000.0
-         display_name: "Area"
-       }
-       end_date_prop: "endDate"
-       end_date_prop: "containmentDate"
-       end_date_prop: "controlledDate"
-     }
-   }
-   contained_place_types {
-    key: "State"
-    value: "County"
-   }
- }
- categories {
-   description: "Here is an overview of fires in Foo Place."
-   blocks {
-     columns {
-       tiles {
-         title: "Most severe fires in Foo Place"
-         type: TOP_EVENT
-         top_event_tile_spec {
-           event_type_key: "fire"
-           show_start_date: true
-         }
-       }
-     }
-     columns {
-       tiles {
-         title: "Fires in Foo Place"
-         type: DISASTER_EVENT_MAP
-         disaster_event_map_tile_spec {
-           point_event_type_key: "fire"
-         }
-       }
-     }
-     type: DISASTER_EVENT
-   }
- }
-"""
-
-# Includes just fire related stuff from Earth.textproto
-DISASTER_TEST_CONFIG = """
-metadata {
-  event_type_spec {
-    key: "fire"
-    value {
-      id: "fire"
-      name: "Fire"
-      event_type_dcids: "WildlandFireEvent"
-      event_type_dcids: "WildfireEvent"
-      event_type_dcids: "FireEvent"
-      color: "#f9c532"
-      default_severity_filter: {
-        prop: "area"
-        display_name: "Area"
-        unit: "SquareKilometer"
-        upper_limit: 1000
-        lower_limit: 25
-      }
-     end_date_prop: "endDate"
-     end_date_prop: "containmentDate"
-     end_date_prop: "controlledDate"
-    }
-  }
-}
-categories {
-  title: "Fires"
-  description: "Here is an overview of fires in Foo Place."
-  blocks {
-    type: DISASTER_EVENT
-    columns {
-      tiles {
-        type: DISASTER_EVENT_MAP
-        disaster_event_map_tile_spec: {
-          point_event_type_key: "fire"
-        }
-      }
-    }
-    columns {
-      tiles {
-        type: TOP_EVENT
-        title: "Most severe fires"
-        top_event_tile_spec {
-          event_type_key: "fire"
-          show_start_date: true
-        }
-      }
-    }
-  }
-}
-"""
-
 SV_CHART_TITLES = libutil.get_nl_chart_titles()
 
 NOPC_VARS = libutil.get_nl_no_percapita_vars()
@@ -806,26 +697,6 @@ class TestPageConfigNext(unittest.TestCase):
     self.maxDiff = None
     self.assertEqual(got, _textproto(config_str), test_name + ' failed!')
 
-  @unittest.skip
-  @patch.object(variable, 'get_sv_unit')
-  @patch.object(variable, 'get_sv_footnote')
-  @patch.object(variable, 'get_sv_description')
-  @patch.object(variable, 'get_sv_name')
-  def test_event(self, mock_sv_name, mock_sv_description, mock_sv_footnote,
-                 mock_sv_unit):
-    random.seed(1)
-    mock_sv_name.side_effect = (lambda svs, _: {sv: sv for sv in svs})
-    mock_sv_footnote.side_effect = (lambda svs: {sv: '' for sv in svs})
-    mock_sv_description.side_effect = (lambda svs: {sv: '' for sv in svs})
-    mock_sv_unit.side_effect = (lambda svs: {sv: '' for sv in svs})
-
-    disaster_config = SubjectPageConfig()
-    text_format.Parse(DISASTER_TEST_CONFIG, disaster_config)
-    got = _run(EVENT_UTTR, disaster_config)
-
-    self.maxDiff = None
-    self.assertEqual(got, _textproto(EVENT_CONFIG))
-
 
 def _textproto(s):
   config = SubjectPageConfig()
@@ -835,12 +706,10 @@ def _textproto(s):
   return text_format.MessageToString(config)
 
 
-def _run(uttr_dict: Dict,
-         event_config: SubjectPageConfig = None) -> SubjectPageConfig:
+def _run(uttr_dict: Dict) -> SubjectPageConfig:
   uttr = serialize.load_utterance([uttr_dict])
   uttr.counters = ctr.Counters()
-  cfg = builder_base.Config(event_config=event_config,
-                            sv_chart_titles=SV_CHART_TITLES,
+  cfg = builder_base.Config(sv_chart_titles=SV_CHART_TITLES,
                             nopc_vars=NOPC_VARS,
                             sdg_percent_vars=set())
   state = PopulateState(uttr=uttr)

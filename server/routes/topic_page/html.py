@@ -27,9 +27,8 @@ import server.lib.util as libutil
 import server.routes.shared_api.place as place_api
 import server.services.datacommons as dc
 
-_NL_DISASTER_TOPIC = 'nl_disasters'
 _SDG_TOPIC = 'sdg'
-_DEBUG_TOPICS = ['dev', _SDG_TOPIC, _NL_DISASTER_TOPIC]
+_DEBUG_TOPICS = ['dev', _SDG_TOPIC]
 _SDG_COMPARISON_PLACES = [
     'country/USA', 'country/CHN', 'country/JPN', 'country/IND'
 ]
@@ -78,10 +77,7 @@ def topic_page(topic_id=None, place_dcid=None):
   topic_configs = configs.get(topic_id, [])
 
   if topic_id in _DEBUG_TOPICS:
-    if current_app.config['SHOW_TOPIC']:
-      if topic_id == _NL_DISASTER_TOPIC:
-        topic_configs = [libutil.get_nl_disaster_config()]
-    else:
+    if not current_app.config['SHOW_TOPIC']:
       flask.abort(404)
 
   if len(topic_configs) < 1:

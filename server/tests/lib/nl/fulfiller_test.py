@@ -40,7 +40,6 @@ from server.lib.nl.fulfillment.types import ChartVars
 from server.tests.lib.nl.test_utterance import COMPARISON_UTTR
 from server.tests.lib.nl.test_utterance import CONTAINED_IN_UTTR
 from server.tests.lib.nl.test_utterance import CORRELATION_UTTR
-from server.tests.lib.nl.test_utterance import EVENT_UTTR
 from server.tests.lib.nl.test_utterance import MULTISV_CORRELATION_UTTR
 from server.tests.lib.nl.test_utterance import OVERVIEW_PLACE_ONLY_UTTR
 from server.tests.lib.nl.test_utterance import RANKING_ACROSS_PLACES_UTTR
@@ -486,15 +485,6 @@ class TestDataSpecNext(unittest.TestCase):
 
     self.maxDiff = None
     self.assertEqual(got, TIME_DELTA_ACROSS_VARS_UTTR)
-
-  @unittest.skip
-  @patch.object(utils, 'event_existence_for_place')
-  def test_event(self, mock_event_existence):
-    detection = _detection('geoId/06', [], [], ClassificationType.EVENT)
-    mock_event_existence.return_value = True
-    got = _run(detection, [])
-    self.maxDiff = None
-    self.assertEqual(got, EVENT_UTTR)
 
   # Example: [male population in california]
   @unittest.skip

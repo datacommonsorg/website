@@ -24,7 +24,6 @@ from server.lib.nl.common.utterance import ChartType
 from server.lib.nl.config_builder import answer
 from server.lib.nl.config_builder import bar
 from server.lib.nl.config_builder import base
-from server.lib.nl.config_builder import event
 from server.lib.nl.config_builder import highlight
 from server.lib.nl.config_builder import map
 from server.lib.nl.config_builder import ranking
@@ -273,12 +272,6 @@ def build(state: PopulateState, config: Config) -> BuilderResult:
 
     elif cspec.chart_type == ChartType.SCATTER_CHART:
       stat_var_spec_map = scatter.scatter_chart_block(builder, cspec)
-
-    elif cspec.chart_type == ChartType.EVENT_CHART and config.event_config:
-      block = builder.new_chart(cspec, skip_title=True)
-      event.event_chart_block(builder.page_config.metadata, block,
-                              cspec.places[0], cspec.event, cspec.ranking_types,
-                              config.event_config)
 
     elif cspec.chart_type == ChartType.RANKED_TIMELINE_COLLECTION:
       stat_var_spec_map = timeline.ranked_timeline_collection_block(

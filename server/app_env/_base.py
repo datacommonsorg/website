@@ -43,8 +43,6 @@ class Config:
   LOG_CACHED_MIXER_RESPONSE_USAGE = True
   # Whether to show topic page
   SHOW_TOPIC = False
-  # Whether to show disaster page
-  SHOW_DISASTER = True
   # Whether to show sustainability page
   SHOW_SUSTAINABILITY = False
   # Whether to use GenAI API
