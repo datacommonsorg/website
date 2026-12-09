@@ -17,19 +17,6 @@
 # DO NOT trigger this manually. Manual runs will tag images with official release tags (autopush) and trigger downstream deployment builds.
 
 steps:
-  # Trigger downstream builds that listen for changes to multiple repos.
-  - id: update-repo-version
-    name: "gcr.io/cloud-builders/git"
-    entrypoint: /bin/bash
-    args:
-      - -c
-      - |
-        set -e
-        gcloud source repos clone deployment /tmp/deployment --project=datcom-ci
-        cd /tmp/deployment
-        ./scripts/update_external_repo_version.sh $REPO_NAME $SHORT_SHA
-    waitFor: ["-"]
-
   - id: push-web-server
     name: gcr.io/cloud-builders/docker
     entrypoint: "bash"
@@ -98,27 +85,6 @@ steps:
         docker push gcr.io/datcom-ci/website-cron-testing:latest
         docker push gcr.io/datcom-ci/website-cron-testing:cicd
     waitFor: ["-"]
-
-  # Trigger website autopush deployment by bumping the website autopush version
-  # file after new images are pushed. This step is separate from the repo
-  # version bump because it needs to wait for steps that create new images.
-  - id: update-autopush-version
-    name: "gcr.io/cloud-builders/git"
-    entrypoint: /bin/bash
-    args:
-      - -c
-      - |
-        set -e
-
-        gcloud source repos clone deployment /tmp/deployment --project=datcom-ci
-        cd /tmp/deployment
-        # Configure Git to create commits with Cloud Build's service account
-        git config user.email $(gcloud auth list --filter=status:ACTIVE --format='value(account)')
-        git checkout master
-        echo $SHORT_SHA > website/autopush/commit_hash.txt
-        git add website/autopush/commit_hash.txt
-        git commit -m "Deployed website to autopush at commit https://github.com/datacommonsorg/website/commit/$SHORT_SHA"
-        git push origin master
 
   # Publish a message to Pub/Sub to notify that the website image has been pushed.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
