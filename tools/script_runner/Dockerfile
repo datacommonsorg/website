@@ -1,10 +1,12 @@
+# Build yq from source with a patched Go toolchain to avoid Go stdlib/toolchain CVEs
+FROM golang:1.27 AS yq-builder
+ARG YQ_VERSION=v4.54.3
+RUN CGO_ENABLED=0 go install "github.com/mikefarah/yq/v4@${YQ_VERSION}"
+
 # Use the slim Google Cloud CLI image to minimize OS packages and CVEs
 FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
 
-ARG YQ_VERSION=v4.54.3
-ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
-
-# Apply OS security updates, install required GKE/CLI tools, and install yq
+# Apply OS security updates and install required GKE/CLI tools
 RUN export DEBIAN_FRONTEND=noninteractive && \
     apt-get update && \
     apt-get upgrade -y && \
@@ -12,10 +14,9 @@ RUN export DEBIAN_FRONTEND=noninteractive && \
       curl \
       kubectl \
       google-cloud-cli-gke-gcloud-auth-plugin && \
-    rm -rf /var/lib/apt/lists/* && \
-    curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o /usr/local/bin/yq && \
-    echo "${YQ_SHA256}  /usr/local/bin/yq" | sha256sum -c - && \
-    chmod +x /usr/local/bin/yq
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=yq-builder /go/bin/yq /usr/local/bin/yq
 
 # Set the working directory
 WORKDIR /workspace
