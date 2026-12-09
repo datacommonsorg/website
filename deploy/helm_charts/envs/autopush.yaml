@@ -31,11 +31,12 @@ website:
   nodePool: "default-pool"
   redis:
     enabled: true
+    authSecretName: "website-redis-auth"
     configFile: |
       {
         "us-central1": {
-          "host": "10.135.60.155",
-          "port": "6379"
+          "host": "10.137.48.67",
+          "port": "6378"
         }
       }
 
@@ -45,11 +46,12 @@ mixer:
   cacheSVFormula: true
   redis:
     enabled: true
+    authSecretName: "mixer-redis-auth"
     configFile: |
       instances:
         - region: "us-central1"
-          host: "10.13.112.19"
-          port: "6379"
+          host: "10.35.243.11"
+          port: "6378"
   enableOtlp: true
 
 serviceAccount:
