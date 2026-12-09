@@ -41,14 +41,11 @@ website:
         }
       }
 
-ingress:
-  # MultiClusterIngress in gke/ owns external routing for staging and prod.
-  enabled: false
-
 serviceAccount:
   name: website-ksa
 
 ingress:
+  # MultiClusterIngress in gke/ owns external routing for staging and prod.
   enabled: false
   certName: "dc-website-cert,multi-domain-2026"
 
