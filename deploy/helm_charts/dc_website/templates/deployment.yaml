@@ -123,6 +123,18 @@ spec:
               value: {{ .Values.nl.enabled | quote }}
             - name: INGRESS_CONFIG_PATH
               value: /datacommons/ingress/rules
+            {{- if and .Values.website.redis.enabled .Values.website.redis.authSecretName }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.website.redis.authSecretName }}
+                  key: password
+            - name: REDIS_CA_CERT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.website.redis.authSecretName }}
+                  key: ca_cert
+            {{- end }}
             # A dummy config used to bounce the server without any docker image
             # or data config change.
             - name: BOUNCE

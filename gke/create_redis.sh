@@ -22,7 +22,7 @@ if [[ "$(basename "$PWD")" != "gke" ]]; then
 fi
 
 INSTANCE_SIZE_GB="10"
-REDIS_VERSION="redis_5_0"
+REDIS_VERSION="redis_7_0"
 
 TARGET=$1
 ENV=$2
@@ -57,6 +57,8 @@ gcloud services enable redis.googleapis.com
 gcloud redis instances create $INSTANCE_ID \
   --size=$INSTANCE_SIZE_GB \
   --region=$REGION \
-  --redis-version=$REDIS_VERSION
+  --redis-version=$REDIS_VERSION \
+  --enable-auth \
+  --transit-encryption-mode=SERVER_AUTHENTICATION
 
 gcloud redis instances describe $INSTANCE_ID --region=$REGION

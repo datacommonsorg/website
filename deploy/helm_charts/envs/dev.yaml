@@ -28,11 +28,12 @@ website:
   replicas: 5
   redis:
     enabled: true
+    authSecretName: "website-redis-auth"
     configFile: |
       {
         "us-central1": {
-          "host": "10.245.59.179",
-          "port": "6379"
+          "host": "10.210.49.179",
+          "port": "6378"
         }
       }
 
