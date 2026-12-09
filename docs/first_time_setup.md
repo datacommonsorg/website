@@ -69,11 +69,11 @@ Open a new terminal window and enter the following commands into a shell:
 4.  Install nvm following the instructions here:
     <https://github.com/nvm-sh/nvm?tab=readme-ov-file#installing-and-updating>
 
-5.  Use nvm to install node at version 18.4.0:
+5.  Use nvm to install node at version 24.24.0:
 
     ```shell
-    nvm install 18.4.0
-    nvm use 18.4.0
+    nvm install 24.24.0
+    nvm use 24.24.0
     ```
 
 6.  Install [protoc](https://protobuf.dev/installation/) at version 3.21.12:

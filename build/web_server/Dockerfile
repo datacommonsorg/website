@@ -36,7 +36,7 @@ RUN pip3 install --no-cache-dir -r /workspace/server/requirements.txt \
 
 
 # #### Stage 2: Build the static assets. ####
-FROM node:20 AS static-assets
+FROM node:24 AS static-assets
 
 WORKDIR /workspace
 
