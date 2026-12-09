@@ -116,11 +116,12 @@ profiles:
               kgStoreConfig.spannerGraphInfo: mixer/deploy/storage/spanner_graph_info.yaml
             setValues:
               mixer.redis.enabled: true
+              mixer.redis.authSecretName: "mixer-redis-auth"
               mixer.redis.configFile: |
                 instances:
                   - region: "us-central1"
-                    host: "10.60.165.235"
-                    port: "6379"
+                    host: "10.196.102.219"
+                    port: "6378"
               mixer.enableOtlp: true
               serviceAccount.name: website-ksa
               ingress.enabled: "true"
@@ -199,11 +200,12 @@ profiles:
               kgStoreConfig.bigqueryVersion: mixer/deploy/storage/bigquery.version
             setValues:
               mixer.redis.enabled: "true"
+              mixer.redis.authSecretName: "mixer-redis-auth"
               mixer.redis.configFile: |
                 instances:
                   - region: "us-central1"
-                    host: "10.13.112.19"
-                    port: "6379"
+                    host: "10.35.243.11"
+                    port: "6378"
               mixer.enableOtlp: true
               serviceAccount.name: website-ksa
               ingress.enabled: "true"
