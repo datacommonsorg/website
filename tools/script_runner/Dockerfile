@@ -21,10 +21,14 @@ COPY --from=yq-builder /go/bin/yq /usr/local/bin/yq
 # Set the working directory
 WORKDIR /workspace
 
-# Copy everything from the current directory to /workspace in the container
-COPY . /workspace
+# Copy only the scripts and config files needed by callers
+COPY tools /workspace/tools
+COPY scripts /workspace/scripts
+COPY deploy/helm_charts/envs /workspace/deploy/helm_charts/envs
+COPY gke/endpoints.yaml.tpl /workspace/gke/endpoints.yaml.tpl
+COPY mixer/deploy/helm_charts/envs /workspace/mixer/deploy/helm_charts/envs
+COPY mixer/esp/endpoints.yaml.tmpl /workspace/mixer/esp/endpoints.yaml.tmpl
 
 # Make all shell scripts executable.
 # This is more robust than chmod-ing individual files.
-RUN find /workspace/tools /workspace/scripts -type f -name "*.sh" -exec chmod +x {} + && \
-    chmod +x /workspace/*.sh
+RUN find /workspace/tools /workspace/scripts -type f -name "*.sh" -exec chmod +x {} +
