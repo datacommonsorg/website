@@ -28,6 +28,7 @@ COPY deploy/helm_charts/envs /workspace/deploy/helm_charts/envs
 COPY gke/endpoints.yaml.tpl /workspace/gke/endpoints.yaml.tpl
 COPY mixer/deploy/helm_charts/envs /workspace/mixer/deploy/helm_charts/envs
 COPY mixer/esp/endpoints.yaml.tmpl /workspace/mixer/esp/endpoints.yaml.tmpl
+COPY build/ci/cloudbuild.update_nl_goldens.yaml /workspace/build/ci/cloudbuild.update_nl_goldens.yaml
 
 # Make all shell scripts executable.
 # This is more robust than chmod-ing individual files.
