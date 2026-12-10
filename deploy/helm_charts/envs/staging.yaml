@@ -30,11 +30,12 @@ website:
   enableModel: true
   redis:
     enabled: true
+    authSecretName: "website-redis-auth"
     configFile: |
       {
         "us-central1": {
-          "host": "10.127.249.59",
-          "port": "6379"
+          "host": "10.185.210.187",
+          "port": "6378"
         }
       }
 
