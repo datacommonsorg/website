@@ -395,8 +395,7 @@
         "commuteMode": [
           "Mean_CommuteTime_Person_Years16Onwards_CarTruckOrVanCarpooled_WorkCommute_Employed_WorkedOutsideOfHome",
           "Mean_CommuteTime_Person_Years16Onwards_CarTruckOrVanDroveAlone_WorkCommute_Employed_WorkedOutsideOfHome",
-          "Mean_CommuteTime_Person_Years16Onwards_PublicTransportationExcludingTaxicab_WorkCommute_Employed_WorkedOutsideOfHome",
-          "Mean_CommuteTime_Person_Years16Onwards_PublicTransportation_WorkCommute_Employed_WorkedOutsideOfHome"
+          "Mean_CommuteTime_Person_Years16Onwards_PublicTransportationExcludingTaxicab_WorkCommute_Employed_WorkedOutsideOfHome"
         ],
         "gender": [
           "Mean_CommuteTime_Person_Years16Onwards_WorkCommute_Employed_Female_WorkedOutsideOfHome",
