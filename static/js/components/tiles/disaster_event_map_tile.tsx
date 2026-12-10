@@ -18,7 +18,6 @@
  * Component for rendering a disaster event map type tile.
  */
 
-import * as d3 from "d3";
 import _ from "lodash";
 import React, { memo, useContext, useEffect, useRef, useState } from "react";
 
@@ -559,13 +558,13 @@ export function draw(
       projection,
       () => props.eventTypeSpec[eventType].color,
       () => "none",
-      (geoFeature: GeoJsonFeature) => {
+      (event: MouseEvent, geoFeature: GeoJsonFeature) => {
         if (infoCard) {
           onPointClicked(
             infoCard,
             svgContainer,
             pointsMap[geoFeature.properties.geoDcid],
-            d3.event
+            event
           );
         }
       }
@@ -583,13 +582,13 @@ export function draw(
       chartData.pathGeoJson[eventType],
       projection,
       () => props.eventTypeSpec[eventType].color,
-      (geoFeature: GeoJsonFeature) => {
+      (event: MouseEvent, geoFeature: GeoJsonFeature) => {
         if (infoCard) {
           onPointClicked(
             infoCard,
             svgContainer,
             pointsMap[geoFeature.properties.geoDcid],
-            d3.event
+            event
           );
         }
       }
@@ -616,9 +615,9 @@ export function draw(
         ? MAP_POINTS_MIN_RADIUS_EARTH
         : MAP_POINTS_MIN_RADIUS
     );
-    pointsLayer.on("click", (point: DisasterEventPoint) => {
+    pointsLayer.on("click", (event: MouseEvent, point: DisasterEventPoint) => {
       if (infoCard) {
-        onPointClicked(infoCard, svgContainer, point, d3.event);
+        onPointClicked(infoCard, svgContainer, point, event);
       }
     });
   }

@@ -24,7 +24,7 @@ import _ from "lodash";
 import { ASYNC_ELEMENT_CLASS } from "../constants/css_constants";
 import { formatNumber } from "../i18n/i18n";
 import { Boundary } from "../shared/types";
-import { DataGroup, DataPoint, getColorFn } from "./base";
+import { DataGroup, DataPoint, getColorFn, nullToZero } from "./base";
 import {
   AXIS_TEXT_FILL,
   HIGHLIGHT_TIMEOUT,
@@ -212,8 +212,8 @@ function addHighlightOnHover(
       tooltip.style("display", "none");
     }, HIGHLIGHT_TIMEOUT);
   };
-  const mousemoveFn = function (): void {
-    const [mouseX, mouseY] = d3.mouse(container.node() as HTMLElement);
+  const mousemoveFn = function (event: MouseEvent): void {
+    const [mouseX, mouseY] = d3.pointer(event, container.node() as HTMLElement);
     positionTooltip(tooltip, mouseX, mouseY, chartAreaBoundary);
   };
 
@@ -510,7 +510,7 @@ function drawBars(
     .attr("x", (d) => xSubScale(d.statVar))
     .attr("y", (d) => yScale(Math.max(0, d.value)))
     .attr("width", xSubScale.bandwidth())
-    .attr("height", (d) => Math.abs(yScale(0) - yScale(d.value)))
+    .attr("height", (d) => Math.abs(yScale(0) - yScale(nullToZero(d.value))))
     .attr("fill", (d) => colorFn(d.statVar))
     .attr(
       "class",
@@ -596,7 +596,7 @@ function drawHorizontalGroupedBars(
       .attr("stroke", (item) => colorFn(item.dataGroupValue.label))
       .attr("stroke-width", 2)
       .attr("x1", xScale(0))
-      .attr("x2", (item) => xScale(item.dataGroupValue.value))
+      .attr("x2", (item) => xScale(nullToZero(item.dataGroupValue.value)))
       .attr(
         "y1",
         (item, i) =>
@@ -633,7 +633,7 @@ function drawHorizontalGroupedBars(
         ].join(" ")
       )
       .attr("fill", (item) => colorFn(item.dataGroupValue.label))
-      .attr("cx", (item) => xScale(item.dataGroupValue.value))
+      .attr("cx", (item) => xScale(nullToZero(item.dataGroupValue.value)))
       .attr(
         "cy",
         (item, i) =>
@@ -670,7 +670,10 @@ function drawHorizontalGroupedBars(
       )
       .attr("x", xScale(0))
       .attr("y", (item, i) => yScale(item.label) + i * barHeight)
-      .attr("width", (item) => xScale(item.dataGroupValue.value) - xScale(0))
+      .attr(
+        "width",
+        (item) => xScale(nullToZero(item.dataGroupValue.value)) - xScale(0)
+      )
       .attr("height", barHeight)
       .attr(
         "class",
@@ -878,7 +881,7 @@ function drawLollipops(
     .attr("x1", (d) => xSubScale(d.statVar) + xSubScale.bandwidth() / 2)
     .attr("x2", (d) => xSubScale(d.statVar) + xSubScale.bandwidth() / 2)
     .attr("y1", yScale(0))
-    .attr("y2", (d) => yScale(d.value))
+    .attr("y2", (d) => yScale(nullToZero(d.value)))
     .attr(
       "class",
       (d) => `${LEGEND_HIGHLIGHT_CLASS} ${legendKeyFn(d.statVar)}`
@@ -906,7 +909,7 @@ function drawLollipops(
     .attr("data-d", (d) => d.value)
     .attr("fill", (d) => colorFn(d.statVar))
     .attr("cx", (d) => xSubScale(d.statVar) + xSubScale.bandwidth() / 2)
-    .attr("cy", (d) => yScale(d.value))
+    .attr("cy", (d) => yScale(nullToZero(d.value)))
     .attr("r", 6)
     .attr(
       "class",

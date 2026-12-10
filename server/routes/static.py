@@ -19,9 +19,7 @@ import os
 
 from flask import Blueprint
 from flask import current_app
-from flask import redirect
 from flask import render_template
-from flask import request
 from flask import Response
 
 from server.lib.cache import cache
@@ -34,11 +32,6 @@ bp = Blueprint('static', __name__)
 
 @bp.route('/')
 def homepage():
-  # Return old homepage if hiding revamp changes
-  # http since the ssl happens in GCP load balancer.
-  if request.url == 'http://unsdg.datacommons.org/':
-    return redirect('https://unstats.un.org/UNSDWebsite/undatacommons/sdgs',
-                    code=302)
   return lib_render.render_page(
       "static/homepage.html",
       "homepage.html",

@@ -224,7 +224,7 @@ containers:
 - mixer: A Data Commons API server.
 - esp: Google Extensive Service Proxy used for endpoints management.
 
-The code for mixer lives in our [mixer repo](https://github.com/datacommonsorg/mixer) and is included in website as a [submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules). **We read mixer's deployment info from the submodule.**
+The code and Helm charts (`mixer/deploy/helm_charts/`) for both standalone Mixer and website's bundled Mixer live in our [mixer repo](https://github.com/datacommonsorg/mixer), included here as a [submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules) (see [deploy/helm_charts/README.md](../deploy/helm_charts/README.md)).
 
 ### Deploy to datcom-website-dev
 
@@ -268,8 +268,7 @@ gcloud auth configure-docker
       ```
   2. This will push an image tagged with `dev-<mixer-git-hash>`.
 
-*  **Deployment Change**: If you have modified deployment configurations (e.g., `deploy/helm_charts/values.yaml`, `deploy/helm_charts/envs/*.yaml`), you **MUST** pull these changes into the `website` repository prior to deploying.
-   *  Update your local `website` repo's mixer submodule to point to your local `mixer` commit.
+*  **Deployment Change**: If you modify Mixer's Helm chart (`deploy/helm_charts/mixer/`) or per-environment overrides (`deploy/helm_charts/envs/website_mixer_*.yaml` or `mixer_*.yaml`) in `mixer`, update your local `website` repo's `mixer` submodule to point to your local `mixer` commit before deploying.
 
 </details>
 
@@ -411,7 +410,7 @@ For detailed debugging instructions (disabling headless mode, screenshots, flaki
 
 ### GKE config
 
-The GKE configuration is stored [here](../deploy/helm_charts/dc_website).
+GKE Helm charts and per-environment overrides are documented in [deploy/helm_charts/README.md](../deploy/helm_charts/README.md) (`deploy/helm_charts/envs/<env>.yaml` for the website server and `mixer/deploy/helm_charts/envs/website_mixer_<env>.yaml` for website's bundled Mixer).
 
 ### Redis memcache
 
