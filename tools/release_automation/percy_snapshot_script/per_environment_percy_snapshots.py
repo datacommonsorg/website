@@ -81,6 +81,7 @@ def setup_webdriver():
   chrome_options.add_argument("--disable-dev-shm-usage")
   chrome_options.add_argument("--window-size=1920,1080")
 
+  driver = None
   try:
     # Explicitly use the chromedriver executable at its absolute path
     service = Service(executable_path="/usr/bin/chromedriver")
@@ -89,6 +90,8 @@ def setup_webdriver():
     driver.set_script_timeout(SCRIPT_TIMEOUT)
     return driver
   except Exception as e:
+    if driver is not None:
+      _quit_driver_safely(driver, "setup_webdriver")
     raise RuntimeError(f"Failed to set up WebDriver: {e}")
 
 
@@ -147,10 +150,9 @@ def take_single_snapshot(name: str, url: str, responsive: bool = True):
   print(f"[PID {os.getpid()}] Starting snapshot for '{name}' at {url}...")
   driver = None
   try:
+    driver = setup_webdriver()
     with _alarm_timeout(SNAPSHOT_TIMEOUT,
                         f"Snapshot timed out after {SNAPSHOT_TIMEOUT}s"):
-      # The driver is found on the PATH, no argument needed
-      driver = setup_webdriver()
       driver.get(url)
 
       # Robust wait for the page to load completely.
