@@ -15766,12 +15766,6 @@ https://datacommons.org/browser/Count_Teacher_EducationalAttainmentGraduateOrPro
 https://datacommons.org/tools/statvar#sv=Count_Teacher_EducationalAttainmentGraduateOrProfessionalDegree_SecondaryEducation
 https://datacommons.org/browser/Count_Teacher_SecondaryEducation
 https://datacommons.org/tools/statvar#sv=Count_Teacher_SecondaryEducation
-https://datacommons.org/browser/Monthly_EstimatedRainfall_Place
-https://datacommons.org/tools/statvar#sv=Monthly_EstimatedRainfall_Place
-https://datacommons.org/browser/Monthly_PercentDeviation_Rainfall_Place
-https://datacommons.org/tools/statvar#sv=Monthly_PercentDeviation_Rainfall_Place
-https://datacommons.org/browser/Monthly_Rainfall_Place
-https://datacommons.org/tools/statvar#sv=Monthly_Rainfall_Place
 https://datacommons.org/browser/Nominal_Index_Commodity
 https://datacommons.org/tools/statvar#sv=Nominal_Index_Commodity
 https://datacommons.org/browser/Nominal_Index_Commodity_Agriculture

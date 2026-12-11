@@ -1746,11 +1746,6 @@
             "label": "India Water Quality",
             "url": "https://indiawris.gov.in/wiki/doku.php?id=water_quality_data_and_parameters",
             "description": "Water quality data measured at ground and surface water quality stations across India, providing concentrations of dissolved constituents in water in terms of physical, chemical and biological parameters."
-          },
-          {
-            "label": "WRIS India Rainfall",
-            "url": "https://indiawris.gov.in/wris/#/DataDownload",
-            "description": "India monthly rainfall data at the district level."
           }
         ]
       },
