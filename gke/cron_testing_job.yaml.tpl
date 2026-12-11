@@ -29,16 +29,56 @@ spec:
       template:
         spec:
           serviceAccountName:
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
           nodeSelector:
             cloud.google.com/gke-nodepool:
+          volumes:
+          # Headless Chrome, Selenium Manager, and gcloud write temp/cache files under /tmp.
+          - name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+          - name: cron-input
+            emptyDir:
+              sizeLimit: 128Mi
+          - name: cron-output
+            emptyDir:
+              sizeLimit: 256Mi
           containers:
           - name: cron-testing-container
             image: "gcr.io/datcom-ci/website-cron-testing:latest"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 10001
+              runAsGroup: 10001
+              capabilities:
+                drop:
+                - ALL
             args:
             - /bin/sh
             - -c
             - /resources/run_website_cron_tests.sh
+            volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: cron-input
+              mountPath: /resources/input
+            - name: cron-output
+              mountPath: /resources/output
             env:
+            - name: HOME
+              value: /tmp
+            - name: XDG_CONFIG_HOME
+              value: /tmp/.config
+            - name: XDG_CACHE_HOME
+              value: /tmp/.cache
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
             - name: WEB_API_ROOT
               valueFrom: 
                 configMapKeyRef:

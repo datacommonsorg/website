@@ -30,3 +30,17 @@ COPY server/webdriver/tests/standalone/sanity.py .
 # Copy and make executable the script for running all the tests
 COPY build/website_cron_testing/run_website_cron_tests.sh .
 RUN chmod +x run_website_cron_tests.sh
+
+# Run as non-root user (UID/GID 10001), matching build/web_server/Dockerfile.
+# Keep /resources read-only for non-root, with writable input/ and output/
+# subdirectories for standalone local runs (mounted as emptyDir in GKE).
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp \
+    XDG_CONFIG_HOME=/tmp/.config \
+    XDG_CACHE_HOME=/tmp/.cache
+RUN groupadd -g 10001 appuser && \
+    useradd -u 10001 -g appuser -M -d /tmp -s /usr/sbin/nologin appuser && \
+    find /resources ! -type l \( -perm /022 -o ! -perm -444 -o \( -type d ! -perm -111 \) -o \( -perm /111 ! -perm -111 \) \) -exec chmod go-w,a+rX {} + && \
+    mkdir -p /resources/input /resources/output && \
+    chown 10001:10001 /resources/input /resources/output
+USER 10001:10001
