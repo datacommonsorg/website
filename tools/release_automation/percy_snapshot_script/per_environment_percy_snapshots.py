@@ -23,10 +23,12 @@ Usage:
 """
 
 import argparse
+import contextlib
 import json
 import os
 import signal
 import sys
+import threading
 import time
 
 from percy import percy_snapshot
@@ -50,10 +52,25 @@ class SnapshotTimeoutError(TimeoutError):
   """Raised when a single snapshot exceeds SNAPSHOT_TIMEOUT."""
 
 
-def _make_alarm_handler(message: str):
-  def _handler(signum, frame):
+@contextlib.contextmanager
+def _alarm_timeout(seconds: int, message: str):
+  """Enforces a wall-clock SIGALRM timeout when running on the main thread."""
+  use_alarm = (hasattr(signal, "SIGALRM") and
+               threading.current_thread() is threading.main_thread())
+  if not use_alarm:
+    yield
+    return
+
+  def _handler(_signum, _frame):
     raise SnapshotTimeoutError(message)
-  return _handler
+
+  prev_handler = signal.signal(signal.SIGALRM, _handler)
+  signal.alarm(seconds)
+  try:
+    yield
+  finally:
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, prev_handler)
 
 
 def setup_webdriver():
@@ -109,16 +126,11 @@ def load_urls(base_url: str):
 
 def _quit_driver_safely(driver, name: str):
   """Quits WebDriver with a bounded timeout so a wedged Chrome cannot hang cleanup."""
-  use_alarm = hasattr(signal, "SIGALRM")
-  prev_handler = None
   try:
-    if use_alarm:
-      prev_handler = signal.signal(
-          signal.SIGALRM,
-          _make_alarm_handler(
-              f"driver.quit() timed out after {DRIVER_QUIT_TIMEOUT}s"))
-      signal.alarm(DRIVER_QUIT_TIMEOUT)
-    driver.quit()
+    with _alarm_timeout(
+        DRIVER_QUIT_TIMEOUT,
+        f"driver.quit() timed out after {DRIVER_QUIT_TIMEOUT}s"):
+      driver.quit()
   except Exception as e:
     print(
         f"[PID {os.getpid()}] Warning: driver.quit() failed for '{name}': {e} ⚠️"
@@ -126,59 +138,41 @@ def _quit_driver_safely(driver, name: str):
     service = getattr(driver, "service", None)
     proc = getattr(service, "process", None)
     if proc is not None:
-      try:
+      with contextlib.suppress(OSError):
         proc.kill()
-      except Exception:
-        pass
-  finally:
-    if use_alarm:
-      signal.alarm(0)
-      if prev_handler is not None:
-        signal.signal(signal.SIGALRM, prev_handler)
 
 
 def take_single_snapshot(name: str, url: str, responsive: bool = True):
   """Worker function to navigate to a single URL and take a Percy snapshot."""
   print(f"[PID {os.getpid()}] Starting snapshot for '{name}' at {url}...")
   driver = None
-  use_alarm = hasattr(signal, "SIGALRM")
-  prev_handler = None
   try:
-    if use_alarm:
-      prev_handler = signal.signal(
-          signal.SIGALRM,
-          _make_alarm_handler(
-              f"Snapshot timed out after {SNAPSHOT_TIMEOUT}s"))
-      signal.alarm(SNAPSHOT_TIMEOUT)
+    with _alarm_timeout(SNAPSHOT_TIMEOUT,
+                        f"Snapshot timed out after {SNAPSHOT_TIMEOUT}s"):
+      # The driver is found on the PATH, no argument needed
+      driver = setup_webdriver()
+      driver.get(url)
 
-    # The driver is found on the PATH, no argument needed
-    driver = setup_webdriver()
-    driver.get(url)
+      # Robust wait for the page to load completely.
+      try:
+        WebDriverWait(driver, WAIT_TIMEOUT).until(
+            EC.presence_of_element_located((By.TAG_NAME, "body")))
+        time.sleep(5)  # Additional sleep to ensure full rendering
+        print(f"[PID {os.getpid()}] Page '{name}' loaded. ✅")
+      except TimeoutException:
+        print(
+            f"[PID {os.getpid()}] Warning: Timed out waiting for primary element (body) on '{name}'. Proceeding with fallback sleep. ⏳"
+        )
+        time.sleep(5)
 
-    # Robust wait for the page to load completely.
-    try:
-      WebDriverWait(driver, WAIT_TIMEOUT).until(
-          EC.presence_of_element_located((By.TAG_NAME, "body")))
-      time.sleep(5)  # Additional sleep to ensure full rendering
-      print(f"[PID {os.getpid()}] Page '{name}' loaded. ✅")
-    except TimeoutException:
-      print(
-          f"[PID {os.getpid()}] Warning: Timed out waiting for primary element (body) on '{name}'. Proceeding with fallback sleep. ⏳"
-      )
-      time.sleep(5)
-
-    percy_snapshot(driver, name, responsiveSnapshotCapture=responsive)
-    print(f"[PID {os.getpid()}] Snapshot taken for '{name}'. Done. 🎉")
+      percy_snapshot(driver, name, responsiveSnapshotCapture=responsive)
+      print(f"[PID {os.getpid()}] Snapshot taken for '{name}'. Done. 🎉")
   except Exception as e:
     print(
         f"[PID {os.getpid()}] An error occurred while processing '{name}': {e} ❌"
     )
     return False
   finally:
-    if use_alarm:
-      signal.alarm(0)
-      if prev_handler is not None:
-        signal.signal(signal.SIGALRM, prev_handler)
     if driver:
       _quit_driver_safely(driver, name)
 
@@ -188,10 +182,10 @@ def take_single_snapshot(name: str, url: str, responsive: bool = True):
 # --- Main Execution ---
 def main():
   """Main function to parse arguments, setup, run snapshots, and clean up."""
-  if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(line_buffering=True)
-  if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(line_buffering=True)
+  for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+      with contextlib.suppress(AttributeError, TypeError, ValueError, OSError):
+        stream.reconfigure(line_buffering=True)
 
   parser = argparse.ArgumentParser(
       description="Run Percy snapshots for specified environment.")
