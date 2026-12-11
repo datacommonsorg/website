@@ -23,7 +23,7 @@ steps:
         export PERCY_TOKEN="$percy_token"
         export PERCY_BRANCH="${_ENVIRONMENT}"
         export PERCY_TARGET_BRANCH="production"
-        percy exec -- python3 per_environment_percy_snapshots.py --env=${_ENVIRONMENT} --delay=${_DELAY}
+        percy exec -- python3 -u per_environment_percy_snapshots.py --env=${_ENVIRONMENT} --delay=${_DELAY}
     secretEnv: ['percy_token']
 
 availableSecrets:

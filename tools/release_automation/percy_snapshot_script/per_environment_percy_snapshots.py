@@ -25,6 +25,8 @@ Usage:
 import argparse
 import json
 import os
+import signal
+import sys
 import time
 
 from percy import percy_snapshot
@@ -37,7 +39,21 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 WAIT_TIMEOUT = 15
+PAGE_LOAD_TIMEOUT = 60
+SCRIPT_TIMEOUT = 60
+SNAPSHOT_TIMEOUT = 120
+DRIVER_QUIT_TIMEOUT = 15
 URLS_FILE = "urls.json"
+
+
+class SnapshotTimeoutError(TimeoutError):
+  """Raised when a single snapshot exceeds SNAPSHOT_TIMEOUT."""
+
+
+def _make_alarm_handler(message: str):
+  def _handler(signum, frame):
+    raise SnapshotTimeoutError(message)
+  return _handler
 
 
 def setup_webdriver():
@@ -52,21 +68,27 @@ def setup_webdriver():
     # Explicitly use the chromedriver executable at its absolute path
     service = Service(executable_path="/usr/bin/chromedriver")
     driver = webdriver.Chrome(service=service, options=chrome_options)
+    driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+    driver.set_script_timeout(SCRIPT_TIMEOUT)
     return driver
   except Exception as e:
     raise RuntimeError(f"Failed to set up WebDriver: {e}")
 
 
 def load_urls(base_url: str):
-  """Loads URLs from a JSON file and constructs full URLs."""
-  urls_to_snapshot = {}
+  """Loads URLs from a JSON file and constructs full URLs with options."""
+  urls_to_snapshot = []
   try:
     with open(URLS_FILE, 'r') as f:
       urls_data = json.load(f)
     for entry in urls_data:
       if "name" not in entry or "path" not in entry:
         raise KeyError(f"Entry missing 'name' or 'path': {entry}")
-      urls_to_snapshot[entry["name"]] = f"{base_url}{entry['path']}"
+      urls_to_snapshot.append({
+          "name": entry["name"],
+          "url": f"{base_url}{entry['path']}",
+          "responsive": bool(entry.get("responsive", True)),
+      })
     print(
         f"Successfully loaded {len(urls_to_snapshot)} URLs from {URLS_FILE}. ✅")
     return urls_to_snapshot
@@ -85,11 +107,50 @@ def load_urls(base_url: str):
     exit(1)
 
 
-def take_single_snapshot(name: str, url: str):
+def _quit_driver_safely(driver, name: str):
+  """Quits WebDriver with a bounded timeout so a wedged Chrome cannot hang cleanup."""
+  use_alarm = hasattr(signal, "SIGALRM")
+  prev_handler = None
+  try:
+    if use_alarm:
+      prev_handler = signal.signal(
+          signal.SIGALRM,
+          _make_alarm_handler(
+              f"driver.quit() timed out after {DRIVER_QUIT_TIMEOUT}s"))
+      signal.alarm(DRIVER_QUIT_TIMEOUT)
+    driver.quit()
+  except Exception as e:
+    print(
+        f"[PID {os.getpid()}] Warning: driver.quit() failed for '{name}': {e} ⚠️"
+    )
+    service = getattr(driver, "service", None)
+    proc = getattr(service, "process", None)
+    if proc is not None:
+      try:
+        proc.kill()
+      except Exception:
+        pass
+  finally:
+    if use_alarm:
+      signal.alarm(0)
+      if prev_handler is not None:
+        signal.signal(signal.SIGALRM, prev_handler)
+
+
+def take_single_snapshot(name: str, url: str, responsive: bool = True):
   """Worker function to navigate to a single URL and take a Percy snapshot."""
   print(f"[PID {os.getpid()}] Starting snapshot for '{name}' at {url}...")
   driver = None
+  use_alarm = hasattr(signal, "SIGALRM")
+  prev_handler = None
   try:
+    if use_alarm:
+      prev_handler = signal.signal(
+          signal.SIGALRM,
+          _make_alarm_handler(
+              f"Snapshot timed out after {SNAPSHOT_TIMEOUT}s"))
+      signal.alarm(SNAPSHOT_TIMEOUT)
+
     # The driver is found on the PATH, no argument needed
     driver = setup_webdriver()
     driver.get(url)
@@ -106,7 +167,7 @@ def take_single_snapshot(name: str, url: str):
       )
       time.sleep(5)
 
-    percy_snapshot(driver, name, responsiveSnapshotCapture=True)
+    percy_snapshot(driver, name, responsiveSnapshotCapture=responsive)
     print(f"[PID {os.getpid()}] Snapshot taken for '{name}'. Done. 🎉")
   except Exception as e:
     print(
@@ -114,8 +175,12 @@ def take_single_snapshot(name: str, url: str):
     )
     return False
   finally:
+    if use_alarm:
+      signal.alarm(0)
+      if prev_handler is not None:
+        signal.signal(signal.SIGALRM, prev_handler)
     if driver:
-      driver.quit()
+      _quit_driver_safely(driver, name)
 
   return True
 
@@ -123,6 +188,11 @@ def take_single_snapshot(name: str, url: str):
 # --- Main Execution ---
 def main():
   """Main function to parse arguments, setup, run snapshots, and clean up."""
+  if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
+  if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(line_buffering=True)
+
   parser = argparse.ArgumentParser(
       description="Run Percy snapshots for specified environment.")
   parser.add_argument(
@@ -153,7 +223,7 @@ def main():
       raise ValueError(f"Invalid environment: {environment}")
 
     # Load all URLs
-    all_urls = list(load_urls(base_url).items())
+    all_urls = load_urls(base_url)
     total_urls = len(all_urls)
 
     # Get sharding info from environment variables
@@ -170,11 +240,12 @@ def main():
     )
 
     all_success = True
-    for i, (name, url) in enumerate(shard_urls):
+    for i, entry in enumerate(shard_urls):
       if i > 0 and delay > 0:
         print(f"⏳ Waiting {delay} seconds before next snapshot...")
         time.sleep(delay)
-      if not take_single_snapshot(name, url):
+      if not take_single_snapshot(entry["name"], entry["url"],
+                                  entry["responsive"]):
         all_success = False
 
     if all_success:
