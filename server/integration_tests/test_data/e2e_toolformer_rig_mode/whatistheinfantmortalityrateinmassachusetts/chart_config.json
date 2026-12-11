@@ -93,6 +93,25 @@
               {
                 "tiles": [
                   {
+                    "description": "Mortality Events (1 Years or Less): Certain Infectious and Parasitic Diseases) in Massachusetts",
+                    "statVarKey": [
+                      "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases"
+                    ],
+                    "title": "Mortality Events (1 Years or Less): Certain Infectious and Parasitic Diseases) in Massachusetts",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "startWithDenom": true,
+            "title": "Mortality Events (1 Years or Less): Certain Infectious and Parasitic Diseases)"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
                     "statVarKey": [
                       "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod"
                     ],
@@ -261,6 +280,10 @@
           "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod": {
             "name": "Mortality Events (1 Years or Less): Certain Conditions Originating in The Perinatal Period)",
             "statVar": "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod"
+          },
+          "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases": {
+            "name": "Mortality Events (1 Years or Less): Certain Infectious And Parasitic Diseases)",
+            "statVar": "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases"
           },
           "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities": {
             "name": "Mortality Events (1 Years or Less): Q00-Q99 ( Congenital Malformations, Deformations And Chromosomal Abnormalities)",

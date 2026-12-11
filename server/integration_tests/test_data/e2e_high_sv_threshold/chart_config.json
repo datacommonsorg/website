@@ -70,14 +70,23 @@
               {
                 "tiles": [
                   {
-                    "statVarKey": [
-                      "Count_Death_Upto1Years_AbnormalNotClassfied",
-                      "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod",
-                      "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities",
-                      "Count_Death_Upto1Years_DiseasesOfTheCirculatorySystem"
+                    "barTileSpec": {
+                      "maxPlaces": 15,
+                      "maxVariables": 15,
+                      "sort": "DESCENDING"
+                    },
+                    "comparisonPlaces": [
+                      "geoId/25"
                     ],
-                    "title": "Causes of Infant Mortality in Massachusetts",
-                    "type": "LINE"
+                    "statVarKey": [
+                      "Count_Death_Upto1Years_AbnormalNotClassfied_multiple_place_bar_block",
+                      "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod_multiple_place_bar_block",
+                      "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases_multiple_place_bar_block",
+                      "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities_multiple_place_bar_block",
+                      "Count_Death_Upto1Years_DiseasesOfTheCirculatorySystem_multiple_place_bar_block"
+                    ],
+                    "title": "Causes of Infant Mortality in Massachusetts (${date})",
+                    "type": "BAR"
                   }
                 ]
               }
@@ -230,15 +239,27 @@
             "name": "Mortality Events (1 Years or Less): Symptoms, Signs And Abnormal Clinical And Laboratory Findings, Not Elsewhere Classified)",
             "statVar": "Count_Death_Upto1Years_AbnormalNotClassfied"
           },
+          "Count_Death_Upto1Years_AbnormalNotClassfied_multiple_place_bar_block": {
+            "name": "Mortality Events (1 Years or Less): Symptoms, Signs And Abnormal Clinical And Laboratory Findings, Not Elsewhere Classified)",
+            "statVar": "Count_Death_Upto1Years_AbnormalNotClassfied"
+          },
           "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod": {
             "name": "Mortality Events (1 Years or Less): Certain Conditions Originating in The Perinatal Period)",
             "statVar": "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod"
           },
-          "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities": {
+          "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod_multiple_place_bar_block": {
+            "name": "Mortality Events (1 Years or Less): Certain Conditions Originating in The Perinatal Period)",
+            "statVar": "Count_Death_Upto1Years_CertainConditionsOriginatingInThePerinatalPeriod"
+          },
+          "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases_multiple_place_bar_block": {
+            "name": "Mortality Events (1 Years or Less): Certain Infectious And Parasitic Diseases)",
+            "statVar": "Count_Death_Upto1Years_CertainInfectiousParasiticDiseases"
+          },
+          "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities_multiple_place_bar_block": {
             "name": "Mortality Events (1 Years or Less): Q00-Q99 ( Congenital Malformations, Deformations And Chromosomal Abnormalities)",
             "statVar": "Count_Death_Upto1Years_CongenitalMalformationsDeformationsChromosomalAbnormalities"
           },
-          "Count_Death_Upto1Years_DiseasesOfTheCirculatorySystem": {
+          "Count_Death_Upto1Years_DiseasesOfTheCirculatorySystem_multiple_place_bar_block": {
             "name": "Mortality Events (1 Years or Less): Diseases of The Circulatory System",
             "statVar": "Count_Death_Upto1Years_DiseasesOfTheCirculatorySystem"
           }
