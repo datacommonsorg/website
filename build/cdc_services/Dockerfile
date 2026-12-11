@@ -80,7 +80,7 @@ COPY shared/. ./shared/
 
 
 # #### Stage 3: Build static website assets. ####
-FROM --platform=linux/amd64 node:24 as static
+FROM --platform=linux/amd64 node:24.24.0-slim as static
 
 WORKDIR /workspace
 
