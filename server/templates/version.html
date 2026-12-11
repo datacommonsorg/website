@@ -50,17 +50,28 @@
             Mixer Commit:
           </td>
           <td>
-            <a href="https://github.com/datacommonsorg/mixer/commit/{{mixer_hash}}">{{mixer_hash}}</a>
+            {% if mixer_error %}
+              Unavailable (Mixer request failed)
+            {% else %}
+              <a href="https://github.com/datacommonsorg/mixer/commit/{{mixer_hash}}">{{mixer_hash}}</a>
+            {% endif %}
           </td>
         </tr>
         <tr>
           <td width="200px">
-            Spanner Staleness Timestamp:
+            Spanner Read Status:
           </td>
           <td>
-            {{spanner_staleness_timestamp or 'Not available'}}
-            <br>
-            <small>This value may be cached. Send <code>X-Skip-Cache: true</code> to fetch the latest value.</small>
+            {% if spanner_read_mode == 'EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK' %}
+              Near Live Fallback (expired timestamp: {{spanner_staleness_timestamp or 'unknown'}})
+            {% elif spanner_staleness_timestamp %}
+              {# Covers STALE_TIMESTAMP and older Mixers that send a timestamp without spannerReadMode. #}
+              Stale: {{spanner_staleness_timestamp}}
+            {% elif spanner_read_mode == 'NEAR_LIVE' %}
+              Near Live
+            {% else %}
+              Not available
+            {% endif %}
           </td>
         </tr>
         <tr>

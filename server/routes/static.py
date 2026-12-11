@@ -15,10 +15,12 @@
 
 from datetime import date
 import json
+import logging
 import os
 
 from flask import Blueprint
 from flask import current_app
+from flask import make_response
 from flask import render_template
 from flask import Response
 
@@ -101,25 +103,37 @@ def mcf_playground():
 
 @bp.route('/version')
 def version():
-  mixer_version = dc.version()
+  mixer_error = False
+  try:
+    mixer_version = dc.version(skip_cache=True)
+  except Exception:
+    logging.warning('Failed to fetch Mixer version', exc_info=True)
+    mixer_version = {}
+    mixer_error = True
+
   mixer_feature_flags = {}
   try:
     mixer_feature_flags = json.loads(mixer_version.get('featureFlags', '{}'))
   except json.JSONDecodeError:
     pass
 
-  return render_template(
-      'version.html',
-      website_hash=os.environ.get("WEBSITE_HASH"),
-      mixer_hash=mixer_version.get('gitHash', ''),
-      spanner_staleness_timestamp=mixer_version.get('spannerStalenessTimestamp',
-                                                    ''),
-      tables=mixer_version.get('tables', ''),
-      bigquery=mixer_version.get('bigquery', ''),
-      data_source_ids=mixer_version.get('dataSourceIds', []),
-      featureFlags=current_app.config.get('FEATURE_FLAGS', []),
-      mixerFeatureFlags=mixer_feature_flags,
-      remote_mixer_domain=mixer_version.get('remoteMixerDomain', ''))
+  response = make_response(
+      render_template(
+          'version.html',
+          website_hash=os.environ.get("WEBSITE_HASH"),
+          mixer_error=mixer_error,
+          mixer_hash=mixer_version.get('gitHash', ''),
+          spanner_read_mode=mixer_version.get('spannerReadMode', ''),
+          spanner_staleness_timestamp=mixer_version.get(
+              'spannerStalenessTimestamp', ''),
+          tables=mixer_version.get('tables', ''),
+          bigquery=mixer_version.get('bigquery', ''),
+          data_source_ids=mixer_version.get('dataSourceIds', []),
+          featureFlags=current_app.config.get('FEATURE_FLAGS', []),
+          mixerFeatureFlags=mixer_feature_flags,
+          remote_mixer_domain=mixer_version.get('remoteMixerDomain', '')))
+  response.headers['Cache-Control'] = 'no-store'
+  return response
 
 
 @bp.route('/robots.txt')
