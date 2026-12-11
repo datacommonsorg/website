@@ -41,7 +41,7 @@
     "@types/resize-observer-browser": "^0.1.6",
     "axios": "^1.20.0",
     "bootstrap": "^4.5.2",
-    "copy-webpack-plugin": "^9.0.1",
+    "copy-webpack-plugin": "^14.0.0",
     "css-loader": "^6.8.1",
     "csv-string": "^4.1.1",
     "d3": "^7.9.2",
