@@ -15,6 +15,7 @@
 
 from datetime import date
 import json
+import logging
 import os
 
 from flask import Blueprint
@@ -102,7 +103,14 @@ def mcf_playground():
 
 @bp.route('/version')
 def version():
-  mixer_version = dc.version(skip_cache=True)
+  mixer_error = False
+  try:
+    mixer_version = dc.version(skip_cache=True)
+  except Exception:
+    logging.warning('Failed to fetch Mixer version', exc_info=True)
+    mixer_version = {}
+    mixer_error = True
+
   mixer_feature_flags = {}
   try:
     mixer_feature_flags = json.loads(mixer_version.get('featureFlags', '{}'))
@@ -113,6 +121,7 @@ def version():
       render_template(
           'version.html',
           website_hash=os.environ.get("WEBSITE_HASH"),
+          mixer_error=mixer_error,
           mixer_hash=mixer_version.get('gitHash', ''),
           spanner_read_mode=mixer_version.get('spannerReadMode', ''),
           spanner_staleness_timestamp=mixer_version.get(

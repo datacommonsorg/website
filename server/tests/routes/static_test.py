@@ -72,6 +72,7 @@ class TestStaticPages(unittest.TestCase):
     assert b'Stale: 2026-07-29T10:21:34.123456Z' in response.data
     assert b'This value may be cached.' not in response.data
     assert b'X-Skip-Cache: true' not in response.data
+    assert b'Unavailable (Mixer request failed)' not in response.data
 
   @patch('server.routes.static.dc.version')
   def test_version_near_live(self, mock_version):
@@ -110,6 +111,35 @@ class TestStaticPages(unittest.TestCase):
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
     assert b'Near Live Fallback (expired timestamp: 2026-07-29T10:21:34.123456Z)' in response.data
+
+  @patch('server.routes.static.dc.version')
+  def test_version_older_mixer_timestamp_without_read_mode(self, mock_version):
+    # Test: /version renders responses from Mixers that predate spannerReadMode.
+    # Situation: Mixer returns spannerStalenessTimestamp without spannerReadMode.
+    # Expectation: Spanner Read Status displays the timestamp as Stale.
+    mock_version.return_value = {
+        'gitHash': 'older-mixer-hash',
+        'spannerStalenessTimestamp': '2026-07-29T10:21:34.123456Z',
+    }
+
+    response = app.test_client().get('/version')
+
+    assert response.status_code == 200
+    assert b'Stale: 2026-07-29T10:21:34.123456Z' in response.data
+
+  @patch('server.routes.static.dc.version')
+  def test_version_mixer_unreachable(self, mock_version):
+    # Test: /version still renders when the Mixer request fails.
+    # Situation: dc.version raises an error.
+    # Expectation: The page returns 200, marks the Mixer as unavailable, and shows Not available for Spanner Read Status.
+    mock_version.side_effect = ValueError('Mixer unavailable')
+
+    response = app.test_client().get('/version')
+
+    assert response.status_code == 200
+    assert response.headers.get('Cache-Control') == 'no-store'
+    assert b'Unavailable (Mixer request failed)' in response.data
+    assert b'Not available' in response.data
 
   @patch('server.routes.static.dc.version')
   def test_version_without_spanner_read_status(self, mock_version):
