@@ -45,7 +45,7 @@ FROM google/cloud-sdk:469.0.0-slim AS gcloud-builder
 
 # Stage 6: Node.js Builder
 # Uses a specific Node.js patch version.
-FROM node:18.4.0-slim AS node-builder
+FROM node:24.24.0-slim AS node-builder
 
 # Mixer-only stage: Combine all components, minus heavyweight runtime ones
 # Using debian:bookworm-slim as a minimal base for the final image.

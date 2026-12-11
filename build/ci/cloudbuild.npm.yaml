@@ -39,7 +39,7 @@ steps:
         ./run_test.sh -c
 
 substitutions:
-  _NODE_VERSION: "2025-10-01"
+  _NODE_VERSION: "2026-12-09"
 
 options:
   machineType: "N1_HIGHCPU_8"
