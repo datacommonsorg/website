@@ -21,7 +21,7 @@
 import * as d3 from "d3";
 
 import { ASYNC_ELEMENT_CLASS } from "../constants/css_constants";
-import { DataPoint, getColorFn } from "./base";
+import { DataPoint, getColorFn, nullToZero } from "./base";
 import { MARGIN, SVGNS, XLINKNS } from "./draw_constants";
 import { addXAxis, addYAxis, updateXAxis } from "./draw_utils";
 import { HistogramOptions } from "./types";
@@ -107,7 +107,7 @@ export function drawHistogram(
     })
     .attr("y", (d) => y(Math.max(0, d.value)))
     .attr("width", Math.min(x.bandwidth(), MAX_HISTOGRAM_BAR_WIDTH))
-    .attr("height", (d) => Math.abs(y(0) - y(d.value)))
+    .attr("height", (d) => Math.abs(y(0) - y(nullToZero(d.value))))
     .attr("fill", color);
 
   svg.attr("class", ASYNC_ELEMENT_CLASS);
