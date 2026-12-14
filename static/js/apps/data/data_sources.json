@@ -235,18 +235,6 @@
         ]
       },
       {
-        "label": "GeoSadak PMGSY National GIS, India",
-        "url": "https://geosadak-pmgsy.nic.in/",
-        "description": null,
-        "dataSources": [
-          {
-            "label": "India GeoSadak",
-            "url": "https://geosadak-pmgsy.nic.in/OpenData",
-            "description": "Data about civic structure facilities for India at the district level."
-          }
-        ]
-      },
-      {
         "label": "Google",
         "url": "https://www.google.com/",
         "description": null,
