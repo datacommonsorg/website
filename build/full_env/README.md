@@ -18,7 +18,7 @@ This container includes:
   - yq
   - kubectl
 - *Envoy 1.31.0
-- *Node 18.4.0
+- *Node 24.24.0
 - *Chrome stable + compatible ChromeDriver
 
 The `mixer-only` versions of the image exclude the starred deps,

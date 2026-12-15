@@ -40,7 +40,7 @@ steps:
         ./run_test.sh -w
 
 substitutions:
-  _NODE_VERSION: "2025-10-01"
+  _NODE_VERSION: "2026-12-09"
   _FULL_ENV_VERSION: "2026-02-20"
 
 timeout: 1800s # 30 minutes

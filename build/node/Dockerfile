@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM node:18.4.0-slim
+FROM node:24.24.0-slim
 
 # Install curl.
 RUN apt-get -y update
