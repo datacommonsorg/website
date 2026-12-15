@@ -87458,10 +87458,6 @@ https://datacommons.org/browser/Area_DroughtEvent
 https://datacommons.org/tools/statvar#sv=Area_DroughtEvent
 https://datacommons.org/browser/Area_WildlandFireEvent
 https://datacommons.org/tools/statvar#sv=Area_WildlandFireEvent
-https://datacommons.org/browser/Area_WetBulbTemperatureEvent
-https://datacommons.org/tools/statvar#sv=Area_WetBulbTemperatureEvent
-https://datacommons.org/browser/Count_WetBulbTemperatureEvent
-https://datacommons.org/tools/statvar#sv=Count_WetBulbTemperatureEvent
 https://datacommons.org/browser/Area_HeatTemperatureEvent
 https://datacommons.org/tools/statvar#sv=Area_HeatTemperatureEvent
 https://datacommons.org/browser/Count_HeatTemperatureEvent
@@ -114492,8 +114488,6 @@ https://datacommons.org/browser/dc/topic/WHONonCommunicableDiseaseDeaths
 https://datacommons.org/tools/statvar#sv=dc/topic/WHONonCommunicableDiseaseDeaths
 https://datacommons.org/browser/dc/topic/WHONonCommunicableDiseases
 https://datacommons.org/tools/statvar#sv=dc/topic/WHONonCommunicableDiseases
-https://datacommons.org/browser/dc/topic/WetBulbEvent
-https://datacommons.org/tools/statvar#sv=dc/topic/WetBulbEvent
 https://datacommons.org/browser/dc/topic/WhiteAloneFemalePopulationByAge
 https://datacommons.org/tools/statvar#sv=dc/topic/WhiteAloneFemalePopulationByAge
 https://datacommons.org/browser/dc/topic/WhiteAloneMalePopulationByAge
@@ -299830,8 +299824,6 @@ https://datacommons.org/browser/dc/topic/HeatWave
 https://datacommons.org/tools/statvar#sv=dc/topic/HeatWave
 https://datacommons.org/browser/dc/topic/ColdEvent
 https://datacommons.org/tools/statvar#sv=dc/topic/ColdEvent
-https://datacommons.org/browser/dc/topic/WetBulbEvent
-https://datacommons.org/tools/statvar#sv=dc/topic/WetBulbEvent
 https://datacommons.org/browser/dc/topic/Avalanche
 https://datacommons.org/tools/statvar#sv=dc/topic/Avalanche
 https://datacommons.org/browser/dc/topic/Landslide

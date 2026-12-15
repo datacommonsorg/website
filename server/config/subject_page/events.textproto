@@ -62,13 +62,6 @@ categories {
         stat_var_key: "count_flood"
       }
     }
-    columns {
-      tiles {
-        type: LINE
-        title: "Number of wet bulb temperature events in ${placeName}"
-        stat_var_key: "count_wetbulbtemperature"
-      }
-    }
   }
   stat_var_spec {
     key: "count_drought"
@@ -103,13 +96,6 @@ categories {
     value {
       stat_var: "Count_FloodEvent"
       name: "Floods"
-    }
-  }
-  stat_var_spec {
-    key: "count_wetbulbtemperature"
-    value {
-      stat_var: "Count_WetBulbTemperatureEvent"
-      name: "Wet bulb temperature events"
     }
   }
 }
