@@ -14,35 +14,89 @@
 
 # Official CI/CD pipeline for building and pushing gcr.io/datcom-ci/datacommons-services:latest.
 # Triggered automatically via Pub/Sub when new website or mixer images are pushed to Artifact Registry.
-# DO NOT trigger this manually. Manual runs will overwrite the official :latest tag.
+# DO NOT trigger this manually. Manual runs will overwrite the official :latest and :cicd tags.
 # For manual or test builds, use: ./scripts/push_cdc_services_image.sh <my-test-tag>
 
 steps:
-  - id: update-submods
+  - id: resolve-submodules
     name: gcr.io/cloud-builders/git
     entrypoint: bash
     args:
       - -c
       - |
-        set -e
-        set -o pipefail
-        ./scripts/update_submods_for_cdc_autopush.sh | tail -1 >"$_IMAGE_LABEL_PATH"
+        set -euo pipefail
+        git submodule update --init --remote mixer import
+        website_full_sha="$(git rev-parse HEAD)"
+        mixer_full_sha="$(git -C mixer rev-parse HEAD)"
+        website_hash="$(git rev-parse --short=7 HEAD)"
+        mixer_hash="$(git -C mixer rev-parse --short=7 HEAD)"
+        import_hash="$(git -C import rev-parse --short=7 HEAD)"
+        commits_label="$${website_hash}-$${mixer_hash}-$${import_hash}"
+        cat >"$_BUILD_ENV_PATH" <<EOF
+        WEBSITE_FULL_SHA=$${website_full_sha}
+        MIXER_FULL_SHA=$${mixer_full_sha}
+        WEBSITE_HASH=$${website_hash}
+        MIXER_HASH=$${mixer_hash}
+        IMPORT_HASH=$${import_hash}
+        COMMITS_LABEL=$${commits_label}
+        EOF
+        cat "$_BUILD_ENV_PATH"
     waitFor: ["-"]
 
-  - id: build-and-tag-latest-services
-    name: gcr.io/datcom-ci/deploy-tool
+  - id: build-and-push-services
+    name: gcr.io/cloud-builders/docker
     entrypoint: bash
     args:
       - -c
       - |
-        set -e
-        image_label=$(cat "$_IMAGE_LABEL_PATH")
-        rm -f "$_IMAGE_LABEL_PATH"
-        ./scripts/build_cdc_services_and_tag_latest.sh "$image_label"
-    waitFor: ["update-submods"]
+        set -euo pipefail
+        source "$_BUILD_ENV_PATH"
+        image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
+        if docker manifest inspect "$$image_ref" >/dev/null 2>&1; then
+          echo "Image $$image_ref already exists; skipping build."
+          exit 0
+        fi
+        docker pull gcr.io/datcom-ci/datacommons-services:latest || true
+        DOCKER_BUILDKIT=1 docker build --pull -f build/cdc_services/Dockerfile \
+          --cache-from gcr.io/datcom-ci/datacommons-services:latest \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          --build-arg MIXER_HASH="$$MIXER_HASH" \
+          --build-arg WEBSITE_HASH="$$WEBSITE_HASH" \
+          --tag "$$image_ref" \
+          .
+        docker push "$$image_ref"
+    waitFor: ["resolve-submodules"]
+
+  - id: tag-latest-if-fresh
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        source "$_BUILD_ENV_PATH"
+        rm -f "$_BUILD_ENV_PATH"
+        current_website_sha="$(git ls-remote https://github.com/datacommonsorg/website.git refs/heads/master | awk '{print $$1}')"
+        current_mixer_sha="$(git ls-remote https://github.com/datacommonsorg/mixer.git refs/heads/master | awk '{print $$1}')"
+        if [[ -z "$$current_website_sha" || -z "$$current_mixer_sha" ]]; then
+          echo "Error: failed to resolve remote master SHAs via git ls-remote." >&2
+          exit 1
+        fi
+        if [[ "$$current_website_sha" != "$$WEBSITE_FULL_SHA" ]]; then
+          echo "website master moved ahead (built $$WEBSITE_FULL_SHA, current $$current_website_sha); skipping :latest and :cicd update."
+          exit 0
+        fi
+        if [[ "$$current_mixer_sha" != "$$MIXER_FULL_SHA" ]]; then
+          echo "mixer master moved ahead (built $$MIXER_FULL_SHA, current $$current_mixer_sha); skipping :latest and :cicd update."
+          exit 0
+        fi
+        image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
+        gcloud container images add-tag --quiet "$$image_ref" gcr.io/datcom-ci/datacommons-services:latest
+        gcloud container images add-tag --quiet "$$image_ref" gcr.io/datcom-ci/datacommons-services:cicd
+    waitFor: ["build-and-push-services"]
 
 substitutions:
-  _IMAGE_LABEL_PATH: "/workspace/.tmp_cdc_autopush_image_label.txt"
+  _BUILD_ENV_PATH: "/workspace/.tmp_cdc_autopush_build_env"
 
 timeout: 3600s
 
