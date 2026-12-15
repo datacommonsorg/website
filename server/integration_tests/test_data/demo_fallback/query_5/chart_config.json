@@ -193,11 +193,7 @@
                       "ReceiptsOrRevenue_Establishment_NAICSProfessionalScientificTechnicalServices_WithPayroll_multiple_place_bar_block",
                       "Revenue_Establishment_NAICSRealEstateRentalLeasing_WithPayroll_multiple_place_bar_block",
                       "Revenue_Establishment_NAICSUtilities_WithPayroll_multiple_place_bar_block",
-                      "dc/2hl1yfxglmq0c_multiple_place_bar_block",
                       "dc/2kz6b9kvps8c9_multiple_place_bar_block",
-                      "dc/31hbegrgs0x05_multiple_place_bar_block",
-                      "dc/3wx4hzg5p6zdb_multiple_place_bar_block",
-                      "dc/41s8qer7mpew9_multiple_place_bar_block",
                       "dc/4fbqq2v75fwbc_multiple_place_bar_block",
                       "dc/8mty3dlrx26e5_multiple_place_bar_block",
                       "dc/8vcbgqlfzwvtf_multiple_place_bar_block",
@@ -498,25 +494,9 @@
             "name": "Unemployment Rate",
             "statVar": "UnemploymentRate_Person"
           },
-          "dc/2hl1yfxglmq0c_multiple_place_bar_block": {
-            "name": "Sales of Establishments With Payroll: Miscellaneous Store Retailers",
-            "statVar": "dc/2hl1yfxglmq0c"
-          },
           "dc/2kz6b9kvps8c9_multiple_place_bar_block": {
             "name": "Revenue of Establishment With Payroll: Couriers And Messengers",
             "statVar": "dc/2kz6b9kvps8c9"
-          },
-          "dc/31hbegrgs0x05_multiple_place_bar_block": {
-            "name": "Sales of Establishments With Payroll: Sports, Hobby, Music Instrument, Book Stores",
-            "statVar": "dc/31hbegrgs0x05"
-          },
-          "dc/3wx4hzg5p6zdb_multiple_place_bar_block": {
-            "name": "Sales of Establishments With Payroll: Nonstore Retailers",
-            "statVar": "dc/3wx4hzg5p6zdb"
-          },
-          "dc/41s8qer7mpew9_multiple_place_bar_block": {
-            "name": "Sales of Establishments With Payroll: General Merchandise Stores",
-            "statVar": "dc/41s8qer7mpew9"
           },
           "dc/4fbqq2v75fwbc_multiple_place_bar_block": {
             "name": "Revenue of Establishments With Payroll: Transportation And Warehousing",
