@@ -42,6 +42,7 @@ serviceAccount:
 
 ingress:
   enabled: true
+  redirectToHttps: true
 
 nl:
   enabled: true

@@ -137,6 +137,21 @@ spec:
 
 {{- end }}
 
+{{- if and (not .Values.ingress.internal) .Values.ingress.redirectToHttps }}
+---
+
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: frontendconfig
+  namespace: {{ .Values.namespace.name }}
+spec:
+  redirectToHttps:
+    enabled: true
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT
+
+{{- end }}
+
 ---
 
 # Note:
@@ -156,6 +171,9 @@ metadata:
     {{- else }}
     kubernetes.io/ingress.global-static-ip-name: {{ .Values.ingress.ipName }}
     ingress.gcp.kubernetes.io/pre-shared-cert: {{ .Values.ingress.certName | quote }}
+    {{- if .Values.ingress.redirectToHttps }}
+    networking.gke.io/v1beta1.FrontendConfig: "frontendconfig"
+    {{- end }}
     {{- end }}
 spec:
   defaultBackend:
