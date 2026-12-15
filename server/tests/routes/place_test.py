@@ -12,13 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from html.parser import HTMLParser
 import unittest
 from unittest.mock import patch
 
 from flask import request
+from requests import Response
 
+from server.lib.cache import cache
 from server.lib.i18n import AVAILABLE_LANGUAGES
 from server.lib.i18n_messages import get_place_type_to_locale_message
+from server.services import datacommons as dc
 from server.tests.utils import mock_feature_flags
 from web_app import app
 
@@ -230,3 +234,180 @@ class TestRedirectToPlacePage(unittest.TestCase):
       # Verify redirect was called with the URL from url_for
       mock_redirect.assert_called_once_with(
           '/place/geoId/06?category=Health&hl=en&utm_medium=explore')
+
+
+def _make_api_response(status_code: int, reason: str, body: bytes) -> Response:
+  """Builds a requests.Response as the Data Commons API client receives it."""
+  response = Response()
+  response.status_code = status_code
+  response.reason = reason
+  response._content = body
+  response.encoding = 'utf-8'
+  return response
+
+
+class _PlacePageParser(HTMLParser):
+  """Collects the tags, attribute names, and place metadata of a place page."""
+
+  def __init__(self):
+    super().__init__()
+    self.tags = set()
+    self.attrs = set()
+    self.metadata_attrs = {}
+    self.description_content = None
+
+  def handle_starttag(self, tag, attrs):
+    attr_map = dict(attrs)
+    self.tags.add(tag)
+    self.attrs.update(attr_map)
+    if attr_map.get('id') == 'page-metadata':
+      self.metadata_attrs = attr_map
+    if tag == 'meta' and attr_map.get('name') == 'description':
+      self.description_content = attr_map.get('content')
+
+
+class TestPlacePageApiErrors(unittest.TestCase):
+  """Tests how the place page route handles Data Commons API errors."""
+
+  def test_place_renders_without_name_when_api_rejects_place_id(self):
+    # Test: The API rejects the place ID during the name lookup.
+    # Situation: get_i18n_name raises DataCommonsApiError with 400, 403, and
+    #   404.
+    # Expectation: GET /place/<dcid> returns 200 with an empty place name, for
+    #   which the client shows "Place not found.". The warning contains the
+    #   status code and repr(dcid), and does not contain the error message.
+    for status_code in (400, 403, 404):
+      with self.subTest(status_code=status_code):
+        err = dc.DataCommonsApiError(status_code, 'sensitive-error-body-marker')
+        with patch('server.routes.shared_api.place.get_i18n_name',
+                   side_effect=err):
+          with self.assertLogs(level='WARNING') as logs:
+            response = app.test_client().get('/place/geoId/06')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'data-place-dcid="geoId/06"', response.data)
+        self.assertIn(b'data-place-name=""', response.data)
+        log_text = '\n'.join(logs.output)
+        self.assertIn(str(status_code), log_text)
+        self.assertIn(repr('geoId/06'), log_text)
+        self.assertNotIn('sensitive-error-body-marker', log_text)
+
+  def test_place_page_for_rejected_xss_dcid_matches_unknown_place(self):
+    # Test: End-to-end rejection of an XSS-shaped place ID with a non-JSON body.
+    # Situation: requests.post returns an HTTP 403 HTML page for the overview
+    #   page and a category page of /place/"><svg/onload="alert(document.domain)"
+    #   with DC_API_KEY configured.
+    # Expectation: Both return 200 with the same body as for a place that does
+    #   not exist. The DCID appears only HTML-escaped, the place name is empty,
+    #   and the warning contains neither the response body nor the API key.
+    raw_dcid = '"><svg/onload="alert(document.domain)"'
+    path = '/place/%22%3E%3Csvg%2Fonload%3D%22alert(document.domain)%22'
+    rejected = _make_api_response(
+        403, 'Forbidden',
+        b'<!doctype html><title>403</title>403 Forbidden UNIQUE_BODY_MARKER')
+    unknown_place = _make_api_response(200, 'OK', b'{}')
+    cases = [
+        (path, 'Statistics about economics, health, equity, crime, education, '
+         'demographics, housing, and environment in .'),
+        (path + '?category=Health', 'Statistics about Health in .'),
+    ]
+
+    with patch.dict(app.config, {'DC_API_KEY': 'TEST_SECRET_KEY_MARKER'}):
+      for url, expected_description in cases:
+        with self.subTest(url=url):
+          with patch('server.services.datacommons.requests.post',
+                     return_value=rejected):
+            with self.assertLogs(level='WARNING') as logs:
+              response = app.test_client().get(url)
+          with patch('server.services.datacommons.requests.post',
+                     return_value=unknown_place):
+            unknown_place_response = app.test_client().get(url)
+
+          self.assertEqual(response.status_code, 200)
+          self.assertEqual(response.data, unknown_place_response.data)
+          html_body = response.data.decode('utf-8')
+          self.assertNotIn(raw_dcid, html_body)
+          self.assertNotIn('<svg', html_body)
+          parser = _PlacePageParser()
+          parser.feed(html_body)
+          self.assertNotIn('svg', parser.tags)
+          self.assertNotIn('onload', parser.attrs)
+          self.assertEqual(parser.metadata_attrs.get('data-place-dcid'),
+                           raw_dcid)
+          self.assertEqual(parser.metadata_attrs.get('data-place-name'), '')
+          self.assertEqual(parser.description_content, expected_description)
+
+          log_text = '\n'.join(logs.output)
+          self.assertIn('403', log_text)
+          self.assertIn(repr(raw_dcid), log_text)
+          self.assertNotIn('UNIQUE_BODY_MARKER', log_text)
+          self.assertNotIn('TEST_SECRET_KEY_MARKER', log_text)
+
+  def test_place_logs_dcid_with_control_characters_escaped(self):
+    # Test: The warning logs the DCID in an escaped form.
+    # Situation: get_i18n_name raises DataCommonsApiError(403) for a DCID that
+    #   contains a carriage return.
+    # Expectation: The warning contains repr(dcid) and no raw carriage return.
+    err = dc.DataCommonsApiError(403, 'body')
+    with patch('server.routes.shared_api.place.get_i18n_name', side_effect=err):
+      with self.assertLogs(level='WARNING') as logs:
+        response = app.test_client().get('/place/bad%0Dline')
+
+    self.assertEqual(response.status_code, 200)
+    log_text = '\n'.join(logs.output)
+    self.assertIn(repr('bad\rline'), log_text)
+    self.assertNotIn('\r', log_text)
+
+  def test_place_fails_for_errors_that_do_not_reject_the_place_id(self):
+    # Test: A lookup that fails with another status fails the request.
+    # Situation: get_i18n_name raises DataCommonsApiError with 401, 429, 500,
+    #   and 503, and a ValueError that is not a DataCommonsApiError.
+    # Expectation: GET /place/<dcid> returns 500, so that the page of a place
+    #   that exists is not rendered and cached as "Place not found.".
+    errors = [
+        dc.DataCommonsApiError(401, 'unauthenticated'),
+        dc.DataCommonsApiError(429, 'throttled'),
+        dc.DataCommonsApiError(500, 'server error'),
+        dc.DataCommonsApiError(503, 'unavailable'),
+        ValueError('plain value error'),
+    ]
+    for err in errors:
+      with self.subTest(err=repr(err)):
+        with patch('server.routes.shared_api.place.get_i18n_name',
+                   side_effect=err):
+          response = app.test_client().get('/place/geoId/06')
+        self.assertEqual(response.status_code, 500)
+
+  def test_place_error_response_is_not_cached(self):
+    # Test: A failed request is not stored by @cache.cached.
+    # Situation: With SimpleCache enabled, get_i18n_name raises
+    #   DataCommonsApiError(500) for the first request and returns California
+    #   for the second.
+    # Expectation: The first request returns 500, and the second calls
+    #   get_i18n_name again and returns 200 with California in the title.
+    # init_app replaces the app's cache backend and binds the shared cache
+    # object to the app. Both are restored below.
+    orig_cache_app = cache.app
+    orig_backends = dict(app.extensions['cache'])
+    cache.init_app(app,
+                   config={
+                       'CACHE_TYPE':
+                           'server.lib.cache.cohort_aware_simple_cache_factory'
+                   })
+    try:
+      side_effect = [
+          dc.DataCommonsApiError(500, 'server error'),
+          {
+              'geoId/06': 'California'
+          },
+      ]
+      with patch('server.routes.shared_api.place.get_i18n_name',
+                 side_effect=side_effect) as mock_lookup:
+        first = app.test_client().get('/place/geoId/06')
+        second = app.test_client().get('/place/geoId/06')
+      self.assertEqual(first.status_code, 500)
+      self.assertEqual(second.status_code, 200)
+      self.assertIn(b'<title>California', second.data)
+      self.assertEqual(mock_lookup.call_count, 2)
+    finally:
+      app.extensions['cache'] = orig_backends
+      cache.app = orig_cache_app
