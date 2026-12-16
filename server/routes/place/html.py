@@ -31,11 +31,16 @@ from server.lib.feature_flags import NEW_RANKING_PAGE
 from server.lib.i18n import AVAILABLE_LANGUAGES
 from server.lib.i18n import DEFAULT_LOCALE
 import server.routes.shared_api.place as place_api
+from server.services.datacommons import DataCommonsApiError
 import shared.lib.gcs as gcs
 
 bp = flask.Blueprint('place', __name__, url_prefix='/place')
 
 PROD_PLACE_PAGE_BASE_URL = 'https://datacommons.org/place/'
+
+# HTTP statuses with which the Data Commons API rejects a place ID. Other
+# statuses, such as 401, 429, and 5xx, describe a failed lookup and not the ID.
+_REJECTED_PLACE_STATUS_CODES = frozenset({400, 403, 404})
 
 CATEGORIES = {
     "Economics",
@@ -220,8 +225,17 @@ def place(place_dcid):
     return flask.redirect(flask.url_for('place.place', **redirect_args),
                           code=301)
 
-  place_names = place_api.get_i18n_name([place_dcid]) or {}
-  place_name = place_names.get(place_dcid, place_dcid)
+  try:
+    place_names = place_api.get_i18n_name([place_dcid]) or {}
+    place_name = place_names.get(place_dcid, place_dcid)
+  except DataCommonsApiError as err:
+    if err.status_code not in _REJECTED_PLACE_STATUS_CODES:
+      raise
+    logging.warning('Place name lookup returned HTTP %d for DCID %r.',
+                    err.status_code, place_dcid)
+    # The lookup returns an empty name for a place that does not exist, and the
+    # client shows "Place not found." for an empty name.
+    place_name = ''
 
   canonical_links = get_canonical_links(place_dcid, category)
   return flask.render_template('place.html',
