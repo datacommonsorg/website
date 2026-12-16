@@ -51,5 +51,7 @@ RUN CHROME_DRIVER_VERSION=$(curl -fsSL https://googlechromelabs.github.io/chrome
     && chmod +x /usr/bin/chromedriver \
     && rm -rf /tmp/chromedriver.zip /tmp/chromedriver-linux64
 
-# Upgrade base Python packaging tools to clear bundled pip/setuptools/wheel CVEs.
-RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
+# Upgrade pip and remove unused system setuptools/wheel (avoids CVEs vendored
+# inside setuptools/_vendor/; callers using venv or uv install their own).
+RUN python3 -m pip install --no-cache-dir --upgrade pip \
+    && python3 -m pip uninstall -y setuptools wheel

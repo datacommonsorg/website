@@ -20,8 +20,7 @@ WORKDIR /resources
 # Install python requirements and remove unused stdlib ensurepip bundled wheels
 # (website-cron-testing never creates venvs; keeps ensurepip intact in webdriver-chrome).
 COPY build/website_cron_testing/requirements.txt .
-RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel \
-    && pip3 install --no-cache-dir -r requirements.txt \
+RUN pip3 install --no-cache-dir -r requirements.txt \
     && rm -rf /usr/local/lib/python3.11/ensurepip/_bundled
 
 # Copy scripts for adversarial tests
