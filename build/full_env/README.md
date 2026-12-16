@@ -4,21 +4,22 @@
 ## Description
 
 This container includes:
-- Python 3.11.4
-- Golang 1.26.10
+- Debian 13 (trixie), with curl from trixie-backports
+- Python 3.11.18
+- Golang 1.26.12
 - Go plugins:
   - protoc-gen-go 1.30.0
   - protoc-gen-go-grpc 1.3.0
-  - golangci-lint 2.15.0
+  - golangci-lint 2.15.0 (built from source with the Golang version above)
 - Protoc 3.21.12
-- GCloud SDK 469.0.0
+- GCloud SDK 595.0.0
 - Command line tools:
   - git
   - curl
   - yq
   - kubectl
 - *Envoy 1.31.0
-- *Node 24.24.0
+- *Node 24.24.0 (the `node` binary only, without npm)
 - *Chrome stable + compatible ChromeDriver
 
 The `mixer-only` versions of the image exclude the starred deps,
