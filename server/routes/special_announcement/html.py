@@ -16,11 +16,6 @@
 from flask import Blueprint
 from flask import render_template
 
-from server.lib.gcs import list_blobs
-
-_SA_FEED_BUCKET = 'datacommons-frog-feed'
-_MAX_BLOBS = 1
-
 bp = Blueprint('special_announcement',
                __name__,
                url_prefix='/special_announcement')
@@ -28,9 +23,7 @@ bp = Blueprint('special_announcement',
 
 @bp.route('', strict_slashes=False)
 def special_announcement():
-  recent_blobs = list_blobs(_SA_FEED_BUCKET, _MAX_BLOBS)
-  return render_template('static/special_announcement.html',
-                         recent_blobs=recent_blobs)
+  return render_template('static/special_announcement.html')
 
 
 @bp.route('/faq')
