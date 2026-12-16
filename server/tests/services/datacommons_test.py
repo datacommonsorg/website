@@ -484,8 +484,7 @@ class TestServiceDataCommonsHttpResponses(unittest.TestCase):
 
   def _http_callers(self):
     return [
-        ("get", "server.services.datacommons.requests.get",
-         lambda url: dc.get(url)),
+        ("get", "server.services.datacommons.requests.get", dc.get),
         ("post_wrapper", "server.services.datacommons.requests.post",
          lambda url: dc.post_wrapper(url, "{}")),
     ]
