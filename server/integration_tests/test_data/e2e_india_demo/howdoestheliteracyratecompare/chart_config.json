@@ -1189,6 +1189,10 @@
           "indianCensus/Count_Person_Religion_OtherReligionsAndPersuasions_Illiterate_Female",
           "indianCensus/Count_Person_Religion_ReligionNotStated_Illiterate_Female",
           "indianCensus/Count_Person_Religion_Sikh_Illiterate_Female"
+        ],
+        "socialCategory": [
+          "Count_Person_ScheduledCaste_Illiterate_Female",
+          "Count_Person_ScheduledTribe_Illiterate_Female"
         ]
       },
       "Count_Person_Literate": {
