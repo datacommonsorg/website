@@ -70,12 +70,8 @@ COPY --from=protoc-builder /usr/local/include/google /usr/local/include/google
 # Copy Google Cloud SDK
 COPY --from=gcloud-builder /usr/lib/google-cloud-sdk /usr/lib/google-cloud-sdk
 
-# Upgrade the packages of the base image and install common utilities needed
-# for the combined environment. curl and its libraries come from
-# trixie-backports, which has security fixes that the trixie package does not
-# have. libcurl3t64-gnutls is named because git depends on it. Install curl
-# from trixie again when the Debian security tracker lists those fixes for the
-# trixie package.
+# Upgrade base packages and install common utilities. curl and the libcurl
+# that git uses come from trixie-backports, which has newer security fixes.
 RUN echo "deb [signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/trixie-backports.list && \
     apt update && apt upgrade -y && apt install -y --no-install-recommends \
     ca-certificates \
