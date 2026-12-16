@@ -12,11 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from collections import OrderedDict
 from datetime import datetime
 from datetime import timedelta
 import json
 import os
-from typing import Dict
+import threading
+from typing import Any, Dict
 
 from flask import current_app
 import google.auth
@@ -38,6 +40,95 @@ _COL_DATA = 'data'
 _COL_FEEDBACK = 'feedback'
 
 _SPAN_IN_DAYS = 3
+
+# Every write_row() call adds a new cell version to the same session row, and
+# the table has no version cap. Bigtable rejects reads of rows over its row
+# size limit, which breaks the BigQuery external table (dc_dashboard.nl_query_log)
+# for every query that touches the row. Bound both the per-cell size and the
+# number of versions a single session can add.
+_MAX_CELL_BYTES = 1024 * 1024
+# Real users don't issue hundreds of Explore queries in one session. This is a
+# per-process count, so the effective cap is roughly this times the number of
+# serving replicas; keep it well under (256 MB / typical write size).
+_MAX_WRITES_PER_SESSION = 200
+_MAX_TRACKED_SESSIONS = 50000
+_session_writes = OrderedDict()
+_session_writes_lock = threading.Lock()
+
+# Fields of the `data` cell read by the dc_dashboard scheduled queries. Kept
+# when the full payload is too large. (config/relatedThings, used by the UN
+# exports, are dropped for oversized payloads only.)
+_SLIM_DATA_KEYS = ('debug', 'client', 'test', 'failure', 'blocked',
+                   'userMessage', 'userMessages', 'svSource', 'placeSource',
+                   'place', 'places')
+_SLIM_DEBUG_KEYS = ('original_query', 'detection_type')
+
+
+def _over_session_cap(row_key: bytes) -> bool:
+  with _session_writes_lock:
+    n = _session_writes.pop(row_key, 0) + 1
+    _session_writes[row_key] = n
+    if len(_session_writes) > _MAX_TRACKED_SESSIONS:
+      _session_writes.popitem(last=False)
+    return n > _MAX_WRITES_PER_SESSION
+
+
+def _truncate_values(obj: Any, max_str_len: int, max_list_len: int) -> Any:
+  if isinstance(obj, str):
+    if len(obj) <= max_str_len:
+      return obj
+    return obj[:max_str_len]
+  if isinstance(obj, list):
+    return [
+        _truncate_values(item, max_str_len, max_list_len)
+        for item in obj[:max_list_len]
+    ]
+  if isinstance(obj, dict):
+    return {
+        k: _truncate_values(v, max_str_len, max_list_len)
+        for k, v in obj.items()
+    }
+  return obj
+
+
+def _bounded_json(value: Dict, slim_fn=None) -> str:
+  s = json.dumps(value)
+  orig_bytes = len(s.encode('utf-8'))
+  if orig_bytes <= _MAX_CELL_BYTES:
+    return s
+
+  slim = slim_fn(value) if slim_fn else {}
+  slim['truncated'] = True
+  slim['TRUNCATED'] = {'original_bytes': orig_bytes}
+  slim_s = json.dumps(slim)
+  if len(slim_s.encode('utf-8')) <= _MAX_CELL_BYTES:
+    return slim_s
+
+  for max_str_len, max_list_len in ((4096, 50), (256, 10), (64, 3)):
+    shrunk = _truncate_values(slim, max_str_len, max_list_len)
+    shrunk['truncated'] = True
+    shrunk['TRUNCATED'] = {'original_bytes': orig_bytes}
+    shrunk_s = json.dumps(shrunk)
+    if len(shrunk_s.encode('utf-8')) <= _MAX_CELL_BYTES:
+      return shrunk_s
+
+  minimal = {
+      'truncated': True,
+      'TRUNCATED': {
+          'original_bytes': orig_bytes
+      },
+  }
+  minimal_s = json.dumps(minimal)
+  if len(minimal_s.encode('utf-8')) <= _MAX_CELL_BYTES:
+    return minimal_s
+  return '{}'
+
+
+def _slim_data(data: Dict) -> Dict:
+  slim = {k: data[k] for k in _SLIM_DATA_KEYS if k in data and k != 'debug'}
+  debug = data.get('debug') or {}
+  slim['debug'] = {k: debug[k] for k in _SLIM_DEBUG_KEYS if k in debug}
+  return slim
 
 
 def get_row_key(session_id, project_id):
@@ -68,6 +159,11 @@ async def write_row(session_info: Dict, data: Dict, ctr: Dict):
   project_id = get_project_id()
   # The session_id starts with a rand to avoid hotspots.
   row_key = get_row_key(session_info['id'], project_id)
+  if _over_session_cap(row_key):
+    if 'ERROR' not in ctr:
+      ctr['ERROR'] = {}
+    ctr['ERROR']['SKIPPED_session_write_cap'] = _MAX_WRITES_PER_SESSION
+    return
   row = table.direct_row(row_key)
   mixer_version = dc.version()
   version = {
@@ -79,9 +175,11 @@ async def write_row(session_info: Dict, data: Dict, ctr: Dict):
   # Rely on timestamp in BT server
   row.set_cell(_COLUMN_FAMILY, _COL_PROJECT.encode(), project_id)
   row.set_cell(_COLUMN_FAMILY, _COL_VERSION.encode(), json.dumps(version))
-  row.set_cell(_COLUMN_FAMILY, _COL_SESSION.encode(), json.dumps(session_info))
+  row.set_cell(_COLUMN_FAMILY, _COL_SESSION.encode(),
+               _bounded_json(session_info))
   try:
-    row.set_cell(_COLUMN_FAMILY, _COL_DATA.encode(), json.dumps(data))
+    row.set_cell(_COLUMN_FAMILY, _COL_DATA.encode(),
+                 _bounded_json(data, _slim_data))
   except TypeError as e:
     if 'ERROR' not in ctr:
       ctr['ERROR'] = {}
