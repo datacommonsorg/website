@@ -41,7 +41,7 @@ steps:
 
 substitutions:
   _NODE_VERSION: "2026-12-09"
-  _FULL_ENV_VERSION: "2026-12-15"
+  _FULL_ENV_VERSION: "latest"
 
 timeout: 1800s # 30 minutes
 
