@@ -25,12 +25,17 @@ steps:
       - -c
       - |
         set -euo pipefail
-        # Pull live master HEAD from mixer and import (rather than the pinned
-        # submodule commits in website) so mixer merges are picked up immediately.
-        git submodule update --init --remote mixer import
+        # Pull live master HEAD from mixer (rather than the pinned submodule
+        # commit in website) so mixer merges are picked up immediately.
+        # import is not copied into the image, so read its master hash without cloning.
+        git submodule update --init --remote mixer
         website_sha="$(git rev-parse HEAD)"
         mixer_sha="$(git -C mixer rev-parse HEAD)"
-        import_hash="$(git -C import rev-parse --short=7 HEAD)"
+        import_hash="$(git ls-remote https://github.com/datacommonsorg/import.git refs/heads/master | cut -c1-7)"
+        if [[ -z "$$import_hash" ]]; then
+          echo "Error: failed to resolve import master SHA via git ls-remote." >&2
+          exit 1
+        fi
         commits_label="$${website_sha:0:7}-$${mixer_sha:0:7}-$${import_hash}"
         # Cloud Build steps run in separate containers and only share /workspace,
         # so write the resolved SHAs to a temp file for downstream steps to source.
@@ -56,7 +61,6 @@ steps:
           echo "Image $$image_ref already exists; skipping build."
           exit 0
         fi
-        docker pull gcr.io/datcom-ci/datacommons-services:latest || true
         DOCKER_BUILDKIT=1 docker build --pull -f build/cdc_services/Dockerfile \
           --cache-from gcr.io/datcom-ci/datacommons-services:latest \
           --build-arg BUILDKIT_INLINE_CACHE=1 \
@@ -82,6 +86,8 @@ steps:
         # Compare the built commits against live master on GitHub; if a newer
         # merge already landed in website or mixer, leave :latest alone
         # (the immutable :<COMMITS_LABEL> image is still pushed).
+        # import is omitted because datacommons-services does not embed import/
+        # and has no import push trigger.
         current_website_sha="$(git ls-remote https://github.com/datacommonsorg/website.git refs/heads/master | awk '{print $$1}')"
         current_mixer_sha="$(git ls-remote https://github.com/datacommonsorg/mixer.git refs/heads/master | awk '{print $$1}')"
         if [[ -z "$$current_website_sha" || -z "$$current_mixer_sha" ]]; then
