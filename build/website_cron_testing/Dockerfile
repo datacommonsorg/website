@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ARG BASE_IMAGE=gcr.io/datcom-ci/webdriver-chrome:2026-12-15
+ARG BASE_IMAGE=gcr.io/datcom-ci/webdriver-chrome:latest
 FROM ${BASE_IMAGE}
 
 WORKDIR /resources
