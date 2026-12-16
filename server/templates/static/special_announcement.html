@@ -17,7 +17,7 @@
 
 {% set main_id = 'special_announcement' %}
 {% set page_id = 'page-special_announcement' %}
-{% set title = 'COVID-19 Announcements Data Feed' %}
+{% set title = 'Special Announcements' %}
 
 {% block head %}
 <link rel="stylesheet" href={{url_for('static', filename='css/static.min.css', t=config['VERSION'])}} >
@@ -25,32 +25,15 @@
 
 {% block content %}
   <div class="container">
-    <h1>
-      COVID-19 Special Announcements Data Feed
-    </h1>
-    <p>
-    This page contains a regularly updated feed of COVID-19 Announcement
-    markups created in the <a
-    href="https://search.google.com/search-console/special-announcement"
-    target="_blank"> Google Search Console</a>. It follows the <a
-    href="http://schema.org/SpecialAnnouncement" target="_blank">
-    SpecialAnnouncement</a> open standard.
-    </p>
-    <p>
-    The license on the structured data of each SpecialAnnouncement markup
-    may be specified in the field
-    <a href="http://pending.webschemas.org/sdLicense" target="_blank">sdLicense </a>.
-    Each publisher may have their own license terms for content on their
-    website. Please refer to the website of the publisher.
-    </p>
-    <div class="text-center">
-      {% for key in recent_blobs %}
-      <a role="button" class="btn btn-primary" href="{{ recent_blobs[key].public_url }} ">Download Data Feed</a>
-      {% endfor %}
+    <h1>Special Announcements</h1>
+    <div class="alert alert-info" role="status">
+      There are currently no special announcements.
     </div>
 
     <h2 class="mt-5">Questions?</h2>
+    <p>
       Please check out the <a href="/special_announcement/faq">FAQ</a>,
-      or write to <a href="mailto:support@datacommons.org"> Data Commons Support</a>.
+      or write to <a href="mailto:support@datacommons.org">Data Commons Support</a>.
+    </p>
   </div>
 {% endblock %}
