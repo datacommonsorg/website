@@ -29,6 +29,8 @@ COPY server/integration_tests/standalone/adversarial.py .
 # Copy scripts for sanity tests
 COPY server/webdriver/tests/standalone/sanity.py .
 
-# Copy and make executable the script for running all the tests
+# Copy and make executable the script for running all the tests, and allow
+# non-root runtimes (e.g. GKE runAsNonRoot / uid=65534) to write ./output & ./input.
 COPY build/website_cron_testing/run_website_cron_tests.sh .
-RUN chmod +x run_website_cron_tests.sh
+RUN chmod +x run_website_cron_tests.sh && chmod 1777 /resources
+ENV HOME=/tmp
