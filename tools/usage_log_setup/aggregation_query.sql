@@ -34,6 +34,7 @@ CREATE TEMP TABLE new_rows AS
       WHERE
         T_Cache.timestamp >= window_start
         AND T_Cache.timestamp < window_end
+        AND NULLIF(mixer_response_id, '') IS NOT NULL
       GROUP BY
         mixer_response_id
     ),
@@ -53,7 +54,7 @@ CREATE TEMP TABLE new_rows AS
         `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{DESTINATION_TABLE}}` AS T1
       LEFT JOIN
         CacheCounts AS T2
-        ON T1.jsonPayload.usage_log.response_id = T2.mixer_response_id
+        ON NULLIF(T1.jsonPayload.usage_log.response_id, '') = T2.mixer_response_id
       WHERE
         T1.timestamp >= lookback_start
         AND T1.timestamp < window_end
@@ -71,7 +72,6 @@ CREATE TEMP TABLE new_rows AS
     -- always aggregate together rather than fragmenting across rows.
     SourceWithID_Temp AS (
       SELECT
-        T_Base.jsonPayload.usage_log.response_id AS query_id,
         T_Base.num_fetches_to_replicate AS cache_count,
         STRUCT(
           COALESCE(T_Base.jsonPayload.usage_log.feature.is_remote, FALSE) AS is_remote,
@@ -89,10 +89,10 @@ CREATE TEMP TABLE new_rows AS
     -- External users: see https://docs.datacommons.org/bigquery/ for public KG table access.
     UnnestedFacetsWithProvenance AS (
       SELECT
-        T1.query_id,
         T1.cache_count,
         T1.feature,
         T1.query_type,
+        T1.place_types,
         statVar.stat_var_dcid AS statVarDCID,
         T1.timestamp,
         STRUCT(
@@ -142,33 +142,20 @@ CREATE TEMP TABLE new_rows AS
         ON src.id = COALESCE(prov_by_id.source, prov_by_name.source)
     ),
 
-    -- Unnests place types separately to avoid double-counting totals.
-    UnnestedPlaceTypes AS (
-      SELECT
-        T1.query_id,
-        T1.cache_count,
-        COALESCE(place_type_raw, 'unknown') AS place_type
-      FROM
-        SourceWithID_Temp AS T1
-      LEFT JOIN UNNEST(T1.place_types) AS place_type_raw
-    ),
-
-    -- Joins unnested facets with unnested place types per query.
+    -- Unnests each query's own place_types directly without self-joining on response_id,
+    -- avoiding NULL-ID drops, empty-ID cartesian products, and an extra multi-million-row join.
     UnnestedLogsWithProvenance AS (
       SELECT
-        F.query_id,
         F.cache_count,
         F.feature,
-        P.place_type,
+        COALESCE(place_type_raw, 'unknown') AS place_type,
         F.query_type,
         F.statVarDCID,
         F.timestamp,
         F.facet
       FROM
         UnnestedFacetsWithProvenance AS F
-      JOIN
-        UnnestedPlaceTypes AS P
-        ON F.query_id = P.query_id
+      LEFT JOIN UNNEST(F.place_types) AS place_type_raw
     ),
 
     -- Query and series counts for each facet by place type (weighted by cache hits).
@@ -287,20 +274,18 @@ CREATE TEMP TABLE new_rows AS
         SELECT
           T1.feature,
           statVar.stat_var_dcid,
-          P.place_type,
+          COALESCE(place_type_raw, 'unknown') AS place_type,
           SUM(T1.cache_count) AS num_queries_per_type
         FROM
           SourceWithID_Temp AS T1,
           UNNEST(T1.stat_vars) AS statVar
-        JOIN
-          UnnestedPlaceTypes AS P
-          ON T1.query_id = P.query_id
+        LEFT JOIN UNNEST(T1.place_types) AS place_type_raw
         WHERE
           COALESCE(ARRAY_LENGTH(statVar.facets), 0) = 0
         GROUP BY
           T1.feature,
           statVar.stat_var_dcid,
-          P.place_type
+          place_type
       )
       GROUP BY
         feature,
