@@ -21,7 +21,7 @@ WORKDIR /resources
 # (website-cron-testing never creates venvs; keeps ensurepip intact in webdriver-chrome).
 COPY build/website_cron_testing/requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt \
-    && rm -rf /usr/local/lib/python3.11/ensurepip/_bundled
+    && rm -rf "$(python3 -c 'import ensurepip, os; print(os.path.join(ensurepip.__path__[0], "_bundled"))')"
 
 # Copy scripts for adversarial tests
 COPY server/integration_tests/standalone/adversarial.py .
