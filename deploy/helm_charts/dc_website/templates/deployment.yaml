@@ -120,7 +120,7 @@ spec:
             - name: WEBSITE_HASH
               value: {{ .Values.website.githash | quote }}
             - name: ENABLE_MODEL
-              value: {{ .Values.nl.enabled | quote }}
+              value: {{ .Values.website.enableModel | quote }}
             - name: INGRESS_CONFIG_PATH
               value: /datacommons/ingress/rules
             {{- if and .Values.website.redis.enabled .Values.website.redis.authSecretName }}

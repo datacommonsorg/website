@@ -26,6 +26,7 @@ namespace:
 website:
   flaskEnv: stanford
   replicas: 2
+  enableModel: false
 
 mixer:
   useBaseBigtable: false
@@ -36,9 +37,6 @@ mixer:
 
 serviceAccount:
   name: website-ksa
-
-nl:
-  enabled: false
 
 serviceGroups:
   recon: null
