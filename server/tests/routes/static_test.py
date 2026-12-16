@@ -77,11 +77,11 @@ class TestStaticPages(unittest.TestCase):
   @patch('server.routes.static.dc.version')
   def test_version_near_live(self, mock_version):
     # Test: /version renders Near Live status when Spanner is idle.
-    # Situation: Mixer returns NEAR_LIVE with no spannerStalenessTimestamp.
+    # Situation: Mixer returns LIVE with no spannerStalenessTimestamp.
     # Expectation: Spanner Read Status displays Near Live.
     mock_version.return_value = {
         'gitHash': 'mixer-hash',
-        'spannerReadMode': 'NEAR_LIVE',
+        'spannerReadMode': 'LIVE',
     }
 
     response = app.test_client().get('/version')
@@ -96,11 +96,11 @@ class TestStaticPages(unittest.TestCase):
   @patch('server.routes.static.dc.version')
   def test_version_expired_timestamp_fallback(self, mock_version):
     # Test: /version renders Near Live Fallback with expired timestamp.
-    # Situation: Mixer returns EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK and the expired timestamp.
+    # Situation: Mixer returns EXPIRED_TIMESTAMP_LIVE_FALLBACK and the expired timestamp.
     # Expectation: Spanner Read Status displays Near Live Fallback along with the expired timestamp.
     mock_version.return_value = {
         'gitHash': 'mixer-hash',
-        'spannerReadMode': 'EXPIRED_TIMESTAMP_NEAR_LIVE_FALLBACK',
+        'spannerReadMode': 'EXPIRED_TIMESTAMP_LIVE_FALLBACK',
         'spannerStalenessTimestamp': '2026-07-29T10:21:34.123456Z',
     }
 
