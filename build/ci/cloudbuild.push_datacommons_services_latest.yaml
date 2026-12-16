@@ -14,7 +14,7 @@
 
 # Official CI/CD pipeline for building and pushing gcr.io/datcom-ci/datacommons-services:latest.
 # Triggered automatically via Pub/Sub when new website or mixer images are pushed to Artifact Registry.
-# DO NOT trigger this manually. Manual runs will overwrite the official :latest and :cicd tags.
+# DO NOT trigger this manually. Manual runs will overwrite the official :latest tag.
 # For manual or test builds, use: ./scripts/push_cdc_services_image.sh <my-test-tag>
 
 steps:
@@ -25,22 +25,21 @@ steps:
       - -c
       - |
         set -euo pipefail
+        # Pull live master HEAD from mixer and import (rather than the pinned
+        # submodule commits in website) so mixer merges are picked up immediately.
         git submodule update --init --remote mixer import
-        website_full_sha="$(git rev-parse HEAD)"
-        mixer_full_sha="$(git -C mixer rev-parse HEAD)"
-        website_hash="$(git rev-parse --short=7 HEAD)"
-        mixer_hash="$(git -C mixer rev-parse --short=7 HEAD)"
+        website_sha="$(git rev-parse HEAD)"
+        mixer_sha="$(git -C mixer rev-parse HEAD)"
         import_hash="$(git -C import rev-parse --short=7 HEAD)"
-        commits_label="$${website_hash}-$${mixer_hash}-$${import_hash}"
-        cat >"$_BUILD_ENV_PATH" <<EOF
-        WEBSITE_FULL_SHA=$${website_full_sha}
-        MIXER_FULL_SHA=$${mixer_full_sha}
-        WEBSITE_HASH=$${website_hash}
-        MIXER_HASH=$${mixer_hash}
-        IMPORT_HASH=$${import_hash}
+        commits_label="$${website_sha:0:7}-$${mixer_sha:0:7}-$${import_hash}"
+        # Cloud Build steps run in separate containers and only share /workspace,
+        # so write the resolved SHAs to a temp file for downstream steps to source.
+        cat >/workspace/.hashes_env <<EOF
+        WEBSITE_SHA=$${website_sha}
+        MIXER_SHA=$${mixer_sha}
         COMMITS_LABEL=$${commits_label}
         EOF
-        cat "$_BUILD_ENV_PATH"
+        cat /workspace/.hashes_env
     waitFor: ["-"]
 
   - id: build-and-push-services
@@ -50,7 +49,8 @@ steps:
       - -c
       - |
         set -euo pipefail
-        source "$_BUILD_ENV_PATH"
+        # Load commit SHAs and image tag written by the resolve-submodules step.
+        source /workspace/.hashes_env
         image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
         if docker manifest inspect "$$image_ref" >/dev/null 2>&1; then
           echo "Image $$image_ref already exists; skipping build."
@@ -60,13 +60,16 @@ steps:
         DOCKER_BUILDKIT=1 docker build --pull -f build/cdc_services/Dockerfile \
           --cache-from gcr.io/datcom-ci/datacommons-services:latest \
           --build-arg BUILDKIT_INLINE_CACHE=1 \
-          --build-arg MIXER_HASH="$$MIXER_HASH" \
-          --build-arg WEBSITE_HASH="$$WEBSITE_HASH" \
+          --build-arg MIXER_HASH="$${MIXER_SHA:0:7}" \
+          --build-arg WEBSITE_HASH="$${WEBSITE_SHA:0:7}" \
           --tag "$$image_ref" \
           .
         docker push "$$image_ref"
     waitFor: ["resolve-submodules"]
 
+  # Update :latest in a dedicated step so both fresh builds and skipped
+  # (already-existing) images get tagged, while guarding against concurrent Pub/Sub
+  # builds finishing out of order and rolling :latest back to an older commit.
   - id: tag-latest-if-fresh
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
@@ -74,29 +77,28 @@ steps:
       - -c
       - |
         set -euo pipefail
-        source "$_BUILD_ENV_PATH"
-        rm -f "$_BUILD_ENV_PATH"
+        # Load commit SHAs and image tag written by the resolve-submodules step.
+        source /workspace/.hashes_env
+        # Compare the built commits against live master on GitHub; if a newer
+        # merge already landed in website or mixer, leave :latest alone
+        # (the immutable :<COMMITS_LABEL> image is still pushed).
         current_website_sha="$(git ls-remote https://github.com/datacommonsorg/website.git refs/heads/master | awk '{print $$1}')"
         current_mixer_sha="$(git ls-remote https://github.com/datacommonsorg/mixer.git refs/heads/master | awk '{print $$1}')"
         if [[ -z "$$current_website_sha" || -z "$$current_mixer_sha" ]]; then
           echo "Error: failed to resolve remote master SHAs via git ls-remote." >&2
           exit 1
         fi
-        if [[ "$$current_website_sha" != "$$WEBSITE_FULL_SHA" ]]; then
-          echo "website master moved ahead (built $$WEBSITE_FULL_SHA, current $$current_website_sha); skipping :latest and :cicd update."
+        if [[ "$$current_website_sha" != "$$WEBSITE_SHA" ]]; then
+          echo "website master moved ahead (built $$WEBSITE_SHA, current $$current_website_sha); skipping :latest update."
           exit 0
         fi
-        if [[ "$$current_mixer_sha" != "$$MIXER_FULL_SHA" ]]; then
-          echo "mixer master moved ahead (built $$MIXER_FULL_SHA, current $$current_mixer_sha); skipping :latest and :cicd update."
+        if [[ "$$current_mixer_sha" != "$$MIXER_SHA" ]]; then
+          echo "mixer master moved ahead (built $$MIXER_SHA, current $$current_mixer_sha); skipping :latest update."
           exit 0
         fi
         image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
         gcloud container images add-tag --quiet "$$image_ref" gcr.io/datcom-ci/datacommons-services:latest
-        gcloud container images add-tag --quiet "$$image_ref" gcr.io/datcom-ci/datacommons-services:cicd
     waitFor: ["build-and-push-services"]
-
-substitutions:
-  _BUILD_ENV_PATH: "/workspace/.tmp_cdc_autopush_build_env"
 
 timeout: 3600s
 

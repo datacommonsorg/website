@@ -28,8 +28,14 @@ if [[ -z "$IMAGE_TAG" ]]; then
   exit 1
 fi
 
-if [[ "$IMAGE_TAG" == "latest" || "$IMAGE_TAG" == "cicd" || "$IMAGE_TAG" == "stable" || "$IMAGE_TAG" =~ ^[0-9a-fA-F]{7,40}-[0-9a-fA-F]{7,40}-[0-9a-fA-F]{7,40}$ ]]; then
-  echo "Error: '$IMAGE_TAG' is a reserved CI/release tag and cannot be pushed from this dev script." >&2
+if [[ "$IMAGE_TAG" == "latest" || "$IMAGE_TAG" == "stable" ]]; then
+  echo "Error: '$IMAGE_TAG' is a reserved tag and cannot be pushed from this dev script." >&2
+  echo "Use a personal dev tag instead, e.g. ./scripts/push_cdc_services_image.sh dev-<user>-test" >&2
+  exit 1
+fi
+
+if [[ "$IMAGE_TAG" =~ ^[0-9a-fA-F]{7,40}-[0-9a-fA-F]{7,40}-[0-9a-fA-F]{7,40}$ ]]; then
+  echo "Error: '$IMAGE_TAG' is an invalid dev tag (matches the automated CI '<website>-<mixer>-<import>' commit label format)." >&2
   echo "Use a personal dev tag instead, e.g. ./scripts/push_cdc_services_image.sh dev-<user>-test" >&2
   exit 1
 fi
