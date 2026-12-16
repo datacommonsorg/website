@@ -1,101 +1,169 @@
-{{QUERY_COMMAND}}
-(
-    WITH 
-    LatestLogTime AS (
-        {{LATEST_LOG_TIME_SUBQUERY}}
-    ),
+-- Usage logs daily aggregation, v3.
+-- Summarizes one America/New_York calendar day of Mixer v2/observation usage logs
+-- and website cache-hit logs into `daily_logs`.
+--
+-- Design highlights:
+--   * Bounded window: one exact America/New_York calendar day derived from @run_time,
+--     with constant timestamp partition filters on both stdout and stderr and a 7-day
+--     lookback on stdout so cache hits on older Mixer responses are attributed.
+--   * Row bucketing: splits `stat_vars` into <= 10,000 entries per row so busy days
+--     stay well below BigQuery's 100 MB row limit while keeping the exact `daily_logs`
+--     schema. Top-level `num_queries` is recorded on bucket 0 only (0 on overflow rows).
+--   * Provenance enrichment: joins `datcom-store.dc_kg_latest.Provenance` by
+--     `provenance_id` (Spanner) with an `import_name` fallback (Bigtable), and projects
+--     all 9 `facet_detail` fields in exact `daily_logs` column order.
+--   * Idempotent writes: DELETEs the target window (preserving legacy v1 rows before
+--     2025-11-22 05:00:10 UTC) and INSERTs `new_rows` without an explicit transaction.
+
+DECLARE window_end_date DATE DEFAULT DATE(@run_time, "America/New_York");
+DECLARE window_end TIMESTAMP DEFAULT TIMESTAMP(window_end_date, "America/New_York");
+DECLARE window_start TIMESTAMP DEFAULT TIMESTAMP(DATE_SUB(window_end_date, INTERVAL 1 DAY), "America/New_York");
+DECLARE lookback_start TIMESTAMP DEFAULT TIMESTAMP_SUB(window_start, INTERVAL 7 DAY);
+DECLARE max_stat_vars_per_row INT64 DEFAULT 10000;
+
+CREATE TEMP TABLE new_rows AS
+  WITH
+    -- Website cache hits that occurred inside the target day window.
     CacheCounts AS (
-        SELECT
+      SELECT
         mixer_response_id,
         COUNT(*) AS num_fetches
-        FROM
+      FROM
         `{{DESTINATION_PROJECT_ID}}.{{CACHE_LOGS_DATASET}}.{{CACHE_LOGS_TABLE}}` AS T_Cache,
         UNNEST(T_Cache.jsonPayload.mixer_response_ids) AS mixer_response_id
-        GROUP BY
+      WHERE
+        T_Cache.timestamp >= window_start
+        AND T_Cache.timestamp < window_end
+      GROUP BY
         mixer_response_id
     ),
-    -- This joins the cache counts with the log fields.
-    -- All of the content of the usage logs is in jsonPayload.
+
+    -- Mixer usage logs plus the number of website cache hits they served during the window.
+    -- Reads a 7-day lookback so cache hits today on earlier Mixer responses are counted,
+    -- and deduplicates at-least-once Cloud Logging deliveries by response_id.
     SourceWithCounts AS (
-        SELECT
-          T1.jsonPayload,
-          T1.timestamp,
-          COALESCE(T2.num_fetches, 1) AS num_fetches_to_replicate
-        FROM
-          `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{DESTINATION_TABLE}}` AS T1
-        LEFT JOIN
-          CacheCounts AS T2 
-          ON T1.jsonPayload.usage_log.response_id = T2.mixer_response_id
-        WHERE
-          T1.timestamp > (SELECT latest_log_time FROM LatestLogTime)
+      SELECT
+        T1.jsonPayload,
+        T1.timestamp,
+        (CASE
+          WHEN T1.timestamp >= window_start THEN 1
+          ELSE 0
+        END) + COALESCE(T2.num_fetches, 0) AS num_fetches_to_replicate
+      FROM
+        `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{DESTINATION_TABLE}}` AS T1
+      LEFT JOIN
+        CacheCounts AS T2
+        ON T1.jsonPayload.usage_log.response_id = T2.mixer_response_id
+      WHERE
+        T1.timestamp >= lookback_start
+        AND T1.timestamp < window_end
+        AND (T1.timestamp >= window_start OR T2.mixer_response_id IS NOT NULL)
+      QUALIFY
+        T1.jsonPayload.usage_log.response_id IS NULL
+        OR T1.jsonPayload.usage_log.response_id = ''
+        OR ROW_NUMBER() OVER (
+          PARTITION BY T1.jsonPayload.usage_log.response_id
+          ORDER BY T1.timestamp DESC
+        ) = 1
     ),
-    -- This creates a baseline table with one row for each query.
-    -- It assigns a unique ID to each source query before unnesting for accurate counts
-    -- It also duplicates rows based on the number of times their responseId appears in the website cache logs,
-    -- which captures usage when these resposnses are fetched from the cache instead of from Mixer. 
+
+    -- Normalizes feature once up front so empty/NULL surface and explicit 'public-api'
+    -- always aggregate together rather than fragmenting across rows.
     SourceWithID_Temp AS (
-        -- Duplicates each query log based on the number of times it is cached
-        -- Also separates the response ID as a unique query_id for easy access
-        SELECT
+      SELECT
         T_Base.jsonPayload.usage_log.response_id AS query_id,
-        T_Base.jsonPayload,
+        T_Base.num_fetches_to_replicate AS cache_count,
+        STRUCT(
+          COALESCE(T_Base.jsonPayload.usage_log.feature.is_remote, FALSE) AS is_remote,
+          COALESCE(NULLIF(T_Base.jsonPayload.usage_log.feature.surface, ''), 'public-api') AS surface
+        ) AS feature,
+        T_Base.jsonPayload.usage_log.query_type AS query_type,
+        T_Base.jsonPayload.usage_log.stat_vars AS stat_vars,
+        T_Base.jsonPayload.usage_log.place_types AS place_types,
         T_Base.timestamp
-        FROM
-        SourceWithCounts AS T_Base,
-        UNNEST(GENERATE_ARRAY(1, GREATEST(1, T_Base.num_fetches_to_replicate))) AS fan_out
+      FROM
+        SourceWithCounts AS T_Base
     ),
-    -- Unnests query-level logs by stat var and facet
-    -- Also joins with datcom-store to get provenance information
-    -- This lets us identify the facets by organization, e.g. all facets contributed by the U.N.
+
+    -- Unnests stat vars and facets and resolves source organization names from KG metadata.
+    -- External users: see https://docs.datacommons.org/bigquery/ for public KG table access.
     UnnestedFacetsWithProvenance AS (
       SELECT
         T1.query_id,
-        T1.jsonPayload.usage_log.feature as feature,
-        T1.jsonPayload.usage_log.query_type as query_type,
+        T1.cache_count,
+        T1.feature,
+        T1.query_type,
         statVar.stat_var_dcid AS statVarDCID,
         T1.timestamp,
         STRUCT(
-          (SELECT AS STRUCT facet.facet.*, src.name AS provenance_name) AS facet_detail,
-          COALESCE(SAFE.PARSE_DATE('%Y', facet.earliest), CURRENT_DATE()) AS earliest,
-          COALESCE(SAFE.PARSE_DATE('%Y', facet.latest), CURRENT_DATE()) AS latest,
-         facet.num_series
+          STRUCT(
+            facet.facet.provenance_url AS provenance_url,
+            facet.facet.measurement_method AS measurement_method,
+            COALESCE(
+              NULLIF(facet.facet.import_name, ''),
+              prov_by_id.name,
+              prov_by_name.name,
+              REGEXP_REPLACE(NULLIF(facet.facet.provenance_id, ''), '^dc/base/', '')
+            ) AS import_name,
+            facet.facet.unit AS unit,
+            facet.facet.observation_period AS observation_period,
+            facet.facet.scaling_factor AS scaling_factor,
+            facet.facet.is_dc_aggregate AS is_dc_aggregate,
+            src.name AS provenance_name,
+            COALESCE(
+              NULLIF(facet.facet.provenance_id, ''),
+              prov_by_id.id,
+              prov_by_name.id
+            ) AS provenance_id
+          ) AS facet_detail,
+          COALESCE(
+            SAFE.PARSE_DATE('%Y', facet.earliest),
+            DATE(window_start, "America/New_York")
+          ) AS earliest,
+          COALESCE(
+            SAFE.PARSE_DATE('%Y', facet.latest),
+            DATE(window_start, "America/New_York")
+          ) AS latest,
+          CAST(COALESCE(facet.num_series, 0) AS FLOAT64) AS num_series
         ) AS facet
       FROM
         SourceWithID_Temp AS T1,
-        UNNEST(T1.jsonPayload.usage_log.stat_vars) AS statVar
-      -- Left joining here ensures that stat vars that have no facets are still included
+        UNNEST(T1.stat_vars) AS statVar
+      -- Keep LEFT JOIN so zero-facet (no_results) stat vars retain their all-NULL facet_detail
+      -- element inside `stat_vars[].facets`, preserving compatibility with historical rows and Looker.
       LEFT JOIN UNNEST(statVar.facets) AS facet
-      -- Join with provenance information from knowledge graph
-      -- If you are an external user, see https://docs.datacommons.org/bigquery/  for information on
-      -- public access to these tables.
-      LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov
-        ON facet.facet.import_name = prov.name
+      -- Spanner logs populate `provenance_id` while Bigtable logs populate `import_name`.
+      -- Two equijoins avoid an OR join condition against the Provenance table.
+      LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_id
+        ON prov_by_id.id = NULLIF(facet.facet.provenance_id, '')
+      LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_name
+        ON prov_by_name.name = NULLIF(facet.facet.import_name, '')
       LEFT JOIN `datcom-store.dc_kg_latest.Source` AS src
-        ON prov.source = src.id
+        ON src.id = COALESCE(prov_by_id.source, prov_by_name.source)
     ),
 
-    -- Unnests the query-level table by place type
+    -- Unnests place types separately to avoid double-counting totals.
     UnnestedPlaceTypes AS (
       SELECT
         T1.query_id,
-        -- Place types are out for some import groups but aren't guaranteed to be found
-        COALESCE(place_type_raw, "unknown") AS place_type
+        T1.cache_count,
+        COALESCE(place_type_raw, 'unknown') AS place_type
       FROM
         SourceWithID_Temp AS T1
-      -- Unnest the place types array. This fans out the rows.
-      LEFT JOIN UNNEST(T1.jsonPayload.usage_log.place_types) AS place_type_raw
+      LEFT JOIN UNNEST(T1.place_types) AS place_type_raw
     ),
 
-    -- Joins the two tables above to get logs unnested by query AND place type
+    -- Joins unnested facets with unnested place types per query.
     UnnestedLogsWithProvenance AS (
       SELECT
         F.query_id,
+        F.cache_count,
         F.feature,
         P.place_type,
         F.query_type,
         F.statVarDCID,
         F.timestamp,
-        F.facet -- The whole facet struct (with num_series) from UnnestedFacets
+        F.facet
       FROM
         UnnestedFacetsWithProvenance AS F
       JOIN
@@ -103,16 +171,15 @@
         ON F.query_id = P.query_id
     ),
 
-    -- Calculate the query and series counts for each place_type for each facet
+    -- Query and series counts for each facet by place type (weighted by cache hits).
     FacetCountsByPlaceType AS (
       SELECT
         feature,
         statVarDCID,
         facet.facet_detail,
         place_type,
-        MAX(timestamp) as latest_entry,
-        COUNT(DISTINCT query_id) AS num_queries,
-        SUM(facet.num_series) AS num_series,
+        SUM(cache_count) AS num_queries,
+        SUM(facet.num_series * cache_count) AS num_series,
         MIN(facet.earliest) AS earliest,
         MAX(facet.latest) AS latest
       FROM
@@ -124,10 +191,9 @@
         place_type
     ),
 
-    -- Calculate the total query and series count for each facet
-    -- and the counts by query type
+    -- Query and series counts for each facet by query type (weighted by cache hits).
     FacetCountsByQueryType AS (
-      SELECT 
+      SELECT
         feature,
         statVarDCID,
         facet_detail,
@@ -135,21 +201,21 @@
         ARRAY_AGG(STRUCT(query_type, num_series) ORDER BY query_type) AS num_series_by_query_type,
         SUM(num_series) AS total_num_series,
         SUM(num_queries) AS total_num_queries
-      FROM ( 
+      FROM (
         SELECT
           feature,
           statVarDCID,
           facet.facet_detail,
           query_type,
-          SUM(facet.num_series) AS num_series,
-          COUNT(DISTINCT query_id) AS num_queries
+          SUM(facet.num_series * cache_count) AS num_series,
+          SUM(cache_count) AS num_queries
         FROM
-          UnnestedFacetsWithProvenance as prov
+          UnnestedFacetsWithProvenance
         GROUP BY
           feature,
           statVarDCID,
           facet.facet_detail,
-          query_type 
+          query_type
       )
       GROUP BY
         feature,
@@ -157,132 +223,113 @@
         facet_detail
     ),
 
-    -- Number of times each stat var was requested for facet, value, and existence queries
+    -- Total query counts per stat var broken down by query type.
     StatVarQueriesPerQueryType AS (
-      SELECT 
+      SELECT
         feature,
         stat_var_dcid,
-        ARRAY_AGG(STRUCT(query_type, num_queries) ORDER BY query_type) AS num_queries_by_query_type,
+        ARRAY_AGG(STRUCT(query_type, num_queries) ORDER BY query_type) AS num_queries_by_query_type
       FROM (
-        -- gathered by query type
-        SELECT 
-          T1.jsonPayload.usage_log.feature,
+        SELECT
+          T1.feature,
           statVar.stat_var_dcid,
-          jsonPayload.usage_log.query_type,
-          COUNT(DISTINCT T1.query_id) as num_queries
+          T1.query_type,
+          SUM(T1.cache_count) AS num_queries
         FROM
           SourceWithID_Temp AS T1,
-          UNNEST(T1.jsonPayload.usage_log.stat_vars) AS statVar
+          UNNEST(T1.stat_vars) AS statVar
         GROUP BY
-          feature,
-          stat_var_dcid,
-          jsonPayload.usage_log.query_type
+          T1.feature,
+          statVar.stat_var_dcid,
+          T1.query_type
       )
       GROUP BY
         feature,
         stat_var_dcid
     ),
 
-    -- Counts queries where a statvar was requested but returned 0 facets, by place and query type
-    -- THis is unnested and used for cumulative calculations below
-    StatVarNoResults AS (
+    -- Queries that returned 0 facets for a requested stat var, by query type.
+    NoResultsByQueryType_Raw AS (
       SELECT
-        T1.jsonPayload.usage_log.feature,
+        T1.feature,
         statVar.stat_var_dcid,
-        T1.jsonPayload.usage_log.query_type,
-        P.place_type,
-        COUNT(DISTINCT T1.query_id) AS num_no_results_queries
+        T1.query_type,
+        SUM(T1.cache_count) AS num_queries
       FROM
         SourceWithID_Temp AS T1,
-        UNNEST(T1.jsonPayload.usage_log.stat_vars) AS statVar
-      JOIN
-        UnnestedPlaceTypes AS P
-        ON T1.query_id = P.query_id
+        UNNEST(T1.stat_vars) AS statVar
       WHERE
-        -- facets array is NULL or empty
         COALESCE(ARRAY_LENGTH(statVar.facets), 0) = 0
       GROUP BY
-        feature,
-        stat_var_dcid,
-        query_type,
-        place_type
+        T1.feature,
+        statVar.stat_var_dcid,
+        T1.query_type
     ),
 
-    -- Aggregate "no results" by query type
     NoResultsByQueryType AS (
       SELECT
         feature,
         stat_var_dcid,
-        ARRAY_AGG(STRUCT(query_type, num_queries_per_type) ORDER BY query_type) AS no_results_by_query_type
-      FROM (
-        -- Sum by query_type
-        SELECT
-          feature,
-          stat_var_dcid,
-          query_type,
-          SUM(num_no_results_queries) AS num_queries_per_type
-        FROM
-          StatVarNoResults
-        GROUP BY
-          feature,
-          stat_var_dcid,
-          query_type
-      )
+        ARRAY_AGG(STRUCT(query_type, num_queries) ORDER BY query_type) AS no_results_by_query_type
+      FROM
+        NoResultsByQueryType_Raw
       GROUP BY
         feature,
         stat_var_dcid
     ),
 
-    -- Aggregate "no results" by place type
     NoResultsByPlaceType AS (
       SELECT
         feature,
         stat_var_dcid,
         ARRAY_AGG(STRUCT(place_type, num_queries_per_type) ORDER BY place_type) AS no_results_by_place_type
       FROM (
-        -- Sum by place_type
         SELECT
-          feature,
-          stat_var_dcid,
-          place_type,
-          SUM(num_no_results_queries) AS num_queries_per_type
+          T1.feature,
+          statVar.stat_var_dcid,
+          P.place_type,
+          SUM(T1.cache_count) AS num_queries_per_type
         FROM
-          StatVarNoResults
+          SourceWithID_Temp AS T1,
+          UNNEST(T1.stat_vars) AS statVar
+        JOIN
+          UnnestedPlaceTypes AS P
+          ON T1.query_id = P.query_id
+        WHERE
+          COALESCE(ARRAY_LENGTH(statVar.facets), 0) = 0
         GROUP BY
-          feature,
-          stat_var_dcid,
-          place_type
+          T1.feature,
+          statVar.stat_var_dcid,
+          P.place_type
       )
       GROUP BY
         feature,
         stat_var_dcid
     ),
 
-    -- Get total "no results" count
     NoResultsTotal AS (
       SELECT
         feature,
         stat_var_dcid,
-        SUM(num_no_results_queries) AS total_num_no_results_queries
-      FROM StatVarNoResults
+        SUM(num_queries) AS total_num_no_results_queries
+      FROM
+        NoResultsByQueryType_Raw
       GROUP BY
         feature,
         stat_var_dcid
     ),
 
-    -- Combine the place_type breakdown with the total facet count.
-    -- This is the complete result each (statvar, facet pair)
-    AggregatedPlaceTypes AS (
+    -- Combines place-type and query-type breakdowns for each (feature, stat var, facet).
+    AggregatedFacetInfo AS (
       SELECT
         T1.feature,
         T1.statVarDCID,
-        MAX(T1.latest_entry) as latest_facet_entry,
         STRUCT(
           T1.facet_detail,
-          T2.total_num_queries AS num_queries,
-          T2.total_num_series AS num_series,
-          T2.num_queries_by_query_type,
-          T2.num_series_by_query_type,
+          ANY_VALUE(T2.total_num_queries) AS num_queries,
+          ANY_VALUE(T2.total_num_series) AS num_series,
+          ANY_VALUE(T2.num_queries_by_query_type) AS num_queries_by_query_type,
+          ANY_VALUE(T2.num_series_by_query_type) AS num_series_by_query_type,
           ARRAY_AGG(STRUCT(T1.place_type, T1.num_queries) ORDER BY T1.place_type) AS num_queries_by_place_type,
           ARRAY_AGG(STRUCT(T1.place_type, T1.num_series) ORDER BY T1.place_type) AS num_series_by_place_type,
           DATE_TRUNC(MIN(T1.earliest), YEAR) AS earliest,
@@ -292,98 +339,128 @@
         FacetCountsByPlaceType AS T1
       JOIN
         FacetCountsByQueryType AS T2
-        ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T2.feature)
+        ON T1.feature.is_remote = T2.feature.is_remote
+        AND T1.feature.surface = T2.feature.surface
         AND T1.statVarDCID = T2.statVarDCID
         AND TO_JSON_STRING(T1.facet_detail) = TO_JSON_STRING(T2.facet_detail)
       GROUP BY
         T1.feature,
         T1.statVarDCID,
-        T1.facet_detail,
-        T2.total_num_queries,
-        T2.total_num_series,
-        T2.num_queries_by_query_type,
-        T2.num_series_by_query_type
+        T1.facet_detail
     ),
 
-    --Aggregates all facets for each statvar that has any.
     AggregatedFacets AS (
       SELECT
         feature,
         statVarDCID,
         ARRAY_AGG(facet) AS facets
       FROM
-        AggregatedPlaceTypes
+        AggregatedFacetInfo
       GROUP BY
         feature,
         statVarDCID
     ),
 
-    -- Nesting the above stat var info by feature
-    FinalAgg AS (
+    -- Assigns deterministic buckets of <= max_stat_vars_per_row StatVars per feature
+    -- so no single output row approaches BigQuery's 100 MB row size limit.
+    StatVarSummaries AS (
       SELECT
         T1.feature,
-        ARRAY_AGG(
-          STRUCT(
-            T1.stat_var_dcid AS statVarDCID, 
-            T1.num_queries_by_query_type, 
-            COALESCE(T_Total.total_num_no_results_queries, 0) AS total_num_no_results_queries,
-            T_QT.no_results_by_query_type,
-            T_PT.no_results_by_place_type,
-            T2.facets
-          )
-        ) AS stat_vars
+        T1.stat_var_dcid,
+        DIV(
+          ROW_NUMBER() OVER (
+            PARTITION BY T1.feature.is_remote, T1.feature.surface
+            ORDER BY T1.stat_var_dcid
+          ) - 1,
+          max_stat_vars_per_row
+        ) AS bucket_id,
+        STRUCT(
+          T1.stat_var_dcid AS statVarDCID,
+          T1.num_queries_by_query_type,
+          COALESCE(T_Total.total_num_no_results_queries, 0) AS total_num_no_results_queries,
+          T_QT.no_results_by_query_type,
+          T_PT.no_results_by_place_type,
+          T2.facets
+        ) AS stat_var_entry
       FROM
         StatVarQueriesPerQueryType AS T1
-      LEFT JOIN 
-        AggregatedFacets AS T2
-        ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T2.feature)
+      LEFT JOIN AggregatedFacets AS T2
+        ON T1.feature.is_remote = T2.feature.is_remote
+        AND T1.feature.surface = T2.feature.surface
         AND T1.stat_var_dcid = T2.statVarDCID
-      LEFT JOIN
-        NoResultsTotal AS T_Total
-        ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T_Total.feature)
+      LEFT JOIN NoResultsTotal AS T_Total
+        ON T1.feature.is_remote = T_Total.feature.is_remote
+        AND T1.feature.surface = T_Total.feature.surface
         AND T1.stat_var_dcid = T_Total.stat_var_dcid
-      LEFT JOIN
-        NoResultsByQueryType AS T_QT
-        ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T_QT.feature)
+      LEFT JOIN NoResultsByQueryType AS T_QT
+        ON T1.feature.is_remote = T_QT.feature.is_remote
+        AND T1.feature.surface = T_QT.feature.surface
         AND T1.stat_var_dcid = T_QT.stat_var_dcid
-      LEFT JOIN
-        NoResultsByPlaceType AS T_PT
-        ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T_PT.feature)
+      LEFT JOIN NoResultsByPlaceType AS T_PT
+        ON T1.feature.is_remote = T_PT.feature.is_remote
+        AND T1.feature.surface = T_PT.feature.surface
         AND T1.stat_var_dcid = T_PT.stat_var_dcid
-      GROUP BY
-        T1.feature
     ),
 
-    -- Total query count for each feature
+    FinalAgg AS (
+      SELECT
+        feature,
+        bucket_id,
+        ARRAY_AGG(stat_var_entry ORDER BY stat_var_dcid) AS stat_vars
+      FROM
+        StatVarSummaries
+      GROUP BY
+        feature,
+        bucket_id
+    ),
+
+    -- Overall query count per feature for the target day.
     OverallQueryCount AS (
-      SELECT 
-        COUNT(DISTINCT query_id) as num_queries, 
-        jsonPayload.usage_log.feature as feature,
-        MAX(timestamp) as latest_entry
-      FROM 
+      SELECT
+        SUM(cache_count) AS num_queries,
+        feature
+      FROM
         SourceWithID_Temp
-      GROUP BY 
+      GROUP BY
         feature
     )
-    -- Connects all of the stat var info with the overall query counts
-    SELECT
-      T2.latest_entry AS timestamp,
-      -- getting a boolean indicator if the day is a weekend to differentate weekend/weekday usage
-      CAST(
+
+  SELECT
+    window_start AS timestamp,
+    CAST(
       CASE
-          WHEN EXTRACT(DAYOFWEEK FROM T2.latest_entry) IN (1, 7) THEN 1
-          ELSE 0
-        END
-      AS NUMERIC) AS is_weekend,
-      -- Formatting public-api surface, which has no surface header value
-      CASE
-        WHEN T2.feature.surface = '' THEN STRUCT(T2.feature.is_remote AS is_remote, 'public-api' AS surface)
-        ELSE T2.feature
-      END AS feature,
-      T2.num_queries,
-      T1.stat_vars 
-    FROM
-      OverallQueryCount AS T2
-    LEFT JOIN FinalAgg AS T1
-      ON TO_JSON_STRING(T1.feature) = TO_JSON_STRING(T2.feature)
-)
+        WHEN EXTRACT(DAYOFWEEK FROM DATE(window_start, "America/New_York")) IN (1, 7) THEN 1
+        ELSE 0
+      END
+      AS NUMERIC
+    ) AS is_weekend,
+    T2.feature,
+    IF(COALESCE(T1.bucket_id, 0) = 0, T2.num_queries, 0) AS num_queries,
+    T1.stat_vars
+  FROM
+    OverallQueryCount AS T2
+  LEFT JOIN
+    FinalAgg AS T1
+    ON T1.feature.is_remote = T2.feature.is_remote
+    AND T1.feature.surface = T2.feature.surface
+;
+
+-- No explicit transaction: lets concurrent backfill runs queue their DELETEs instead of aborting.
+DELETE FROM `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{AGGREGATION_TABLE}}`
+WHERE
+  timestamp >= window_start
+  AND timestamp < window_end
+  -- Never delete legacy v1 rows (last v1 window ended 2025-11-22 ~05:00:10 UTC; its rows have
+  -- timestamps up to 05:00:09, which fall inside the v2+ window for 2025-11-22 ET).
+  AND timestamp > TIMESTAMP '2025-11-22 05:00:10 UTC';
+
+INSERT INTO `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{AGGREGATION_TABLE}}`
+  (timestamp, is_weekend, feature, num_queries, stat_vars)
+SELECT
+  timestamp,
+  is_weekend,
+  feature,
+  num_queries,
+  stat_vars
+FROM
+  new_rows;
