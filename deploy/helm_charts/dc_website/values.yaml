@@ -31,6 +31,8 @@ website:
   securityPolicy: ""
 
   replicas: 1
+  # Enables in-process Explore/NL initialization in website-app (ENABLE_MODEL).
+  enableModel: true
 
   redis:
     enabled: false
@@ -92,22 +94,6 @@ serviceGroups:
   default:
     urlPaths:
       - "/*"
-
-###############################################################################
-# Config for NL
-###############################################################################
-nl:
-  enabled: false
-  image:
-    tag: ""
-  memory: "2G"
-  workers: 1
-  catalog: {}
-  env:
-    default_indexes: []
-    enabled_indexes: []
-    vertex_ai_models: {}
-    enable_reranking: false
 
 ###############################################################################
 # Config for Stat Var Groups which is shared between Website and Mixer

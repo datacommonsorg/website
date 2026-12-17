@@ -40,23 +40,6 @@ serviceAccount:
 ingress:
   enabled: true
   internal: true
-nl:
-  enabled: true
-  memory: "10G"
-  workers: 3
-  env:
-    default_indexes:
-      - base_uae_mem
-    enabled_indexes:
-      - medium_ft
-      - sdg_ft
-      - undata_ft
-      - base_uae_mem
-    vertex_ai_models:
-      uae-large-v1-model:
-        project_id: datcom-nl
-        location: us-central1
-        prediction_endpoint_id: "4332900447158272000"
 serviceGroups:
   recon: null
   svg:
