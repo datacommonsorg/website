@@ -14,7 +14,7 @@
 
 # Build stage: install @percy/cli with patched transitive overrides so npm itself
 # (and its ~50 bundled CVEs) is not shipped in the final runtime image.
-FROM node:24-slim AS percy_builder
+FROM node:24-trixie-slim AS percy_builder
 
 WORKDIR /opt/percy
 RUN printf '{\n  "name": "percy-runner-cli",\n  "private": true,\n  "dependencies": {\n    "@percy/cli": "latest"\n  },\n  "overrides": {\n    "basic-ftp": ">=6.2.4",\n    "fast-xml-parser": ">=5.12.1"\n  }\n}\n' > package.json \
@@ -22,7 +22,7 @@ RUN printf '{\n  "name": "percy-runner-cli",\n  "private": true,\n  "dependencie
     && npm cache clean --force
 
 # Final slim Python runtime stage (avoids Selenium Grid's Java/Go stack and stale OS packages)
-FROM python:3.11-slim
+FROM python:3.11-slim-trixie
 
 # Copy only the Node 24 binary and installed @percy/cli (no npm/npx/corepack)
 COPY --from=percy_builder /usr/local/bin/node /usr/local/bin/node
