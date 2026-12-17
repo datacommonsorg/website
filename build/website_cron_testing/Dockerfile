@@ -29,8 +29,17 @@ COPY server/integration_tests/standalone/adversarial.py .
 # Copy scripts for sanity tests
 COPY server/webdriver/tests/standalone/sanity.py .
 
-# Copy and make executable the script for running all the tests, and allow
-# non-root runtimes (e.g. GKE runAsNonRoot / uid=65534) to write ./output & ./input.
+# Copy and make executable the script for running all the tests
 COPY build/website_cron_testing/run_website_cron_tests.sh .
-RUN chmod +x run_website_cron_tests.sh && chmod 1777 /resources
+RUN chmod +x run_website_cron_tests.sh
+
+# Run as non-root user (UID/GID 10001). Keep /resources and scripts read-only,
+# with writable /resources/input and /resources/output for cron test runs.
+ENV PYTHONDONTWRITEBYTECODE=1
 ENV HOME=/tmp
+RUN groupadd -g 10001 appuser && \
+    useradd -u 10001 -g appuser -M -d /tmp -s /usr/sbin/nologin appuser && \
+    chmod -R go-w,a+rX /resources && \
+    mkdir -p /resources/input /resources/output && \
+    chown 10001:10001 /resources/input /resources/output
+USER 10001:10001
