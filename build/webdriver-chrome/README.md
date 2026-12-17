@@ -31,6 +31,7 @@ Follow the same pattern used by `periodic-build-and-deploy-statvar-metadata-gene
 gcloud builds triggers create github \
   --project=datcom-ci \
   --name="webdriver-chrome-push-on-merge" \
+  --description="Build, smoke-test, and push webdriver-chrome on changes to build/webdriver-chrome/ on master" \
   --repo-owner="datacommonsorg" \
   --repo-name="website" \
   --branch-pattern="^master$" \
@@ -46,6 +47,7 @@ gcloud pubsub topics create trigger-webdriver-chrome-build --project=datcom-ci
 gcloud builds triggers create pubsub \
   --project=datcom-ci \
   --name="periodic-build-webdriver-chrome" \
+  --description="Weekly scheduled rebuild and smoke test of webdriver-chrome:latest" \
   --topic="projects/datcom-ci/topics/trigger-webdriver-chrome-build" \
   --repo="https://github.com/datacommonsorg/website" \
   --repo-type="GITHUB" \
