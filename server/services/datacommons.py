@@ -751,7 +751,7 @@ def translate(sparql, mapping):
   return post(url, {"schema_mapping": mapping, "sparql": sparql})
 
 
-def version(skip_cache: bool = False):
+def version(skip_cache: bool = True):
   """Returns the version of mixer.
 
     Currently all service groups must have the same version.

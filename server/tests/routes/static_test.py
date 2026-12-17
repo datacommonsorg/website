@@ -55,7 +55,7 @@ class TestStaticPages(unittest.TestCase):
   def test_version_with_spanner_staleness_timestamp(self, mock_version):
     # Test: /version renders stale Spanner read status without caching.
     # Situation: Mixer returns STALE_TIMESTAMP and a spannerStalenessTimestamp.
-    # Expectation: dc.version is called with skip_cache=True, Cache-Control is no-store, and Stale timestamp is shown without cache warning.
+    # Expectation: dc.version is called with its uncached default, Cache-Control is no-store, and Stale timestamp is shown without cache warning.
     mock_version.return_value = {
         'gitHash': 'mixer-hash',
         'spannerReadMode': 'STALE_TIMESTAMP',
@@ -64,7 +64,7 @@ class TestStaticPages(unittest.TestCase):
 
     response = app.test_client().get('/version')
 
-    mock_version.assert_called_once_with(skip_cache=True)
+    mock_version.assert_called_once_with()
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'mixer-hash' in response.data
@@ -86,7 +86,7 @@ class TestStaticPages(unittest.TestCase):
 
     response = app.test_client().get('/version')
 
-    mock_version.assert_called_once_with(skip_cache=True)
+    mock_version.assert_called_once_with()
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
@@ -106,7 +106,7 @@ class TestStaticPages(unittest.TestCase):
 
     response = app.test_client().get('/version')
 
-    mock_version.assert_called_once_with(skip_cache=True)
+    mock_version.assert_called_once_with()
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
@@ -150,7 +150,7 @@ class TestStaticPages(unittest.TestCase):
 
     response = app.test_client().get('/version')
 
-    mock_version.assert_called_once_with(skip_cache=True)
+    mock_version.assert_called_once_with()
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'older-mixer-hash' in response.data

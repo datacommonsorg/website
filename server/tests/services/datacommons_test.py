@@ -591,10 +591,10 @@ class TestVersionCaching(unittest.TestCase):
 
   @mock.patch("server.services.datacommons.requests.get")
   @mock.patch("server.services.datacommons.get_health_check_urls")
-  def test_version_skip_cache_bypasses_memoization_and_forwards_header(
+  def test_version_defaults_to_skip_cache_and_forwards_header(
       self, mock_urls, mock_requests_get):
-    # Test: version(skip_cache=True) bypasses cache and forwards X-Skip-Cache.
-    # Situation: version(skip_cache=True) is called twice in a request context without X-Skip-Cache header.
+    # Test: version() bypasses cache and forwards X-Skip-Cache by default.
+    # Situation: version() is called twice in a request context without X-Skip-Cache header.
     # Expectation: requests.get is invoked on every call with X-Skip-Cache: true.
     mock_urls.return_value = ["http://mixer/version"]
     resp1 = mock.MagicMock(status_code=200, headers={})
@@ -604,8 +604,8 @@ class TestVersionCaching(unittest.TestCase):
     mock_requests_get.side_effect = [resp1, resp2]
 
     with self.app.test_request_context():
-      self.assertEqual(version(skip_cache=True), {"gitHash": "hash-1"})
-      self.assertEqual(version(skip_cache=True), {"gitHash": "hash-2"})
+      self.assertEqual(version(), {"gitHash": "hash-1"})
+      self.assertEqual(version(), {"gitHash": "hash-2"})
 
     self.assertEqual(mock_requests_get.call_count, 2)
     for call in mock_requests_get.call_args_list:
@@ -613,12 +613,12 @@ class TestVersionCaching(unittest.TestCase):
 
   @mock.patch("server.services.datacommons.get")
   @mock.patch("server.services.datacommons.get_health_check_urls")
-  def test_version_default_uses_cached_get(self, mock_urls, mock_get):
-    # Test: version() defaults to cached get() for callers like bigtable.py.
-    # Situation: version() is called with default arguments.
+  def test_version_skip_cache_false_uses_cached_get(self, mock_urls, mock_get):
+    # Test: version(skip_cache=False) delegates to cached get() for callers like bigtable.py.
+    # Situation: version() is called with skip_cache=False.
     # Expectation: Delegates to memoized get(url).
     mock_urls.return_value = ["http://mixer/version"]
     mock_get.return_value = {"gitHash": "cached-hash"}
 
-    self.assertEqual(version(), {"gitHash": "cached-hash"})
+    self.assertEqual(version(skip_cache=False), {"gitHash": "cached-hash"})
     mock_get.assert_called_once_with("http://mixer/version")

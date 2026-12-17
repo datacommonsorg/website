@@ -105,7 +105,7 @@ def mcf_playground():
 def version():
   mixer_error = False
   try:
-    mixer_version = dc.version(skip_cache=True)
+    mixer_version = dc.version()
   except Exception:
     logging.warning('Failed to fetch Mixer version', exc_info=True)
     mixer_version = {}
