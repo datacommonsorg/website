@@ -25,7 +25,7 @@ steps:
 
   # Run Website sanity
   - id: website_sanity
-    name: gcr.io/datcom-ci/webdriver-chrome:2025-01-15
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
@@ -37,7 +37,7 @@ steps:
 
   # Run Website adversarial
   - id: website_adversarial
-    name: gcr.io/datcom-ci/webdriver-chrome:2025-01-15
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
