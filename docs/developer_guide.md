@@ -261,12 +261,12 @@ gcloud auth configure-docker
 
 * **Server Code Change**: Push the mixer image to Artifact Registry:
 
-  1. In your fork of **the `mixer` repo**, run 
+  1. In your fork of **the `mixer` repo**, run
       ```bash
-      # in mixer repo
-      ./scripts/push_image.sh datcom-ci DEV
+      # in mixer repo (prefer dev-* tags by convention)
+      ./scripts/push_image.sh dev-my-feature
       ```
-  2. This will push an image tagged with `dev-<mixer-git-hash>`.
+  2. This will push an image to `datcom-ci` tagged with your custom tag (for example, `dev-my-feature`).
 
 *  **Deployment Change**: If you modify Mixer's Helm chart (`deploy/helm_charts/mixer/`) or per-environment overrides (`deploy/helm_charts/envs/website_mixer_*.yaml` or `mixer_*.yaml`) in `mixer`, update your local `website` repo's `mixer` submodule to point to your local `mixer` commit before deploying.
 
