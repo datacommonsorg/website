@@ -17,7 +17,7 @@
 FROM node:24-trixie-slim AS percy_builder
 
 WORKDIR /opt/percy
-RUN printf '{\n  "name": "percy-runner-cli",\n  "private": true,\n  "dependencies": {\n    "@percy/cli": "latest"\n  },\n  "overrides": {\n    "basic-ftp": ">=6.2.4",\n    "fast-xml-parser": ">=5.12.1"\n  }\n}\n' > package.json \
+RUN printf '{\n  "name": "percy-runner-cli",\n  "private": true,\n  "dependencies": {\n    "@percy/cli": "^1.33.2"\n  },\n  "overrides": {\n    "basic-ftp": ">=6.2.4",\n    "fast-xml-parser": ">=5.12.1"\n  }\n}\n' > package.json \
     && npm install --omit=dev --no-audit --no-fund \
     && npm cache clean --force
 
