@@ -13,19 +13,18 @@
 # limitations under the License.
 
 import unittest
-from unittest.mock import patch
 
 from web_app import app
 
 
 class TestSpecialAnnouncementPages(unittest.TestCase):
 
-  @patch('server.routes.special_announcement.html.list_blobs')
-  def test_special_announcement(self, mock_list_blobs):
-    mock_list_blobs.side_effect = (lambda bucket, max_blobs: [])
+  def test_special_announcement(self):
     response = app.test_client().get('/special_announcement')
     assert response.status_code == 200
-    assert b"COVID-19 Special Announcements" in response.data
+    assert b"Special Announcements" in response.data
+    assert b"There are currently no special announcements." in response.data
+    assert b"Download Data Feed" not in response.data
 
   def test_special_announcement_faq(self):
     response = app.test_client().get('/special_announcement/faq')

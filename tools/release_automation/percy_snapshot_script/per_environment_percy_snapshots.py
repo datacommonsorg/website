@@ -23,8 +23,12 @@ Usage:
 """
 
 import argparse
+import contextlib
 import json
 import os
+import signal
+import sys
+import threading
 import time
 
 from percy import percy_snapshot
@@ -37,7 +41,36 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 WAIT_TIMEOUT = 15
+PAGE_LOAD_TIMEOUT = 60
+SCRIPT_TIMEOUT = 60
+SNAPSHOT_TIMEOUT = 120
+DRIVER_QUIT_TIMEOUT = 15
 URLS_FILE = "urls.json"
+
+
+class SnapshotTimeoutError(TimeoutError):
+  """Raised when a single snapshot exceeds SNAPSHOT_TIMEOUT."""
+
+
+@contextlib.contextmanager
+def _alarm_timeout(seconds: int, message: str):
+  """Enforces a wall-clock SIGALRM timeout when running on the main thread."""
+  use_alarm = (hasattr(signal, "SIGALRM") and
+               threading.current_thread() is threading.main_thread())
+  if not use_alarm:
+    yield
+    return
+
+  def _handler(_signum, _frame):
+    raise SnapshotTimeoutError(message)
+
+  prev_handler = signal.signal(signal.SIGALRM, _handler)
+  signal.alarm(seconds)
+  try:
+    yield
+  finally:
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, prev_handler)
 
 
 def setup_webdriver():
@@ -48,25 +81,34 @@ def setup_webdriver():
   chrome_options.add_argument("--disable-dev-shm-usage")
   chrome_options.add_argument("--window-size=1920,1080")
 
+  driver = None
   try:
     # Explicitly use the chromedriver executable at its absolute path
     service = Service(executable_path="/usr/bin/chromedriver")
     driver = webdriver.Chrome(service=service, options=chrome_options)
+    driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+    driver.set_script_timeout(SCRIPT_TIMEOUT)
     return driver
   except Exception as e:
+    if driver is not None:
+      _quit_driver_safely(driver, "setup_webdriver")
     raise RuntimeError(f"Failed to set up WebDriver: {e}")
 
 
 def load_urls(base_url: str):
-  """Loads URLs from a JSON file and constructs full URLs."""
-  urls_to_snapshot = {}
+  """Loads URLs from a JSON file and constructs full URLs with options."""
+  urls_to_snapshot = []
   try:
     with open(URLS_FILE, 'r') as f:
       urls_data = json.load(f)
     for entry in urls_data:
       if "name" not in entry or "path" not in entry:
         raise KeyError(f"Entry missing 'name' or 'path': {entry}")
-      urls_to_snapshot[entry["name"]] = f"{base_url}{entry['path']}"
+      urls_to_snapshot.append({
+          "name": entry["name"],
+          "url": f"{base_url}{entry['path']}",
+          "responsive": bool(entry.get("responsive", True)),
+      })
     print(
         f"Successfully loaded {len(urls_to_snapshot)} URLs from {URLS_FILE}. ✅")
     return urls_to_snapshot
@@ -85,29 +127,48 @@ def load_urls(base_url: str):
     exit(1)
 
 
-def take_single_snapshot(name: str, url: str):
+def _quit_driver_safely(driver, name: str):
+  """Quits WebDriver with a bounded timeout so a wedged Chrome cannot hang cleanup."""
+  try:
+    with _alarm_timeout(
+        DRIVER_QUIT_TIMEOUT,
+        f"driver.quit() timed out after {DRIVER_QUIT_TIMEOUT}s"):
+      driver.quit()
+  except Exception as e:
+    print(
+        f"[PID {os.getpid()}] Warning: driver.quit() failed for '{name}': {e} ⚠️"
+    )
+    service = getattr(driver, "service", None)
+    proc = getattr(service, "process", None)
+    if proc is not None:
+      with contextlib.suppress(OSError):
+        proc.kill()
+
+
+def take_single_snapshot(name: str, url: str, responsive: bool = True):
   """Worker function to navigate to a single URL and take a Percy snapshot."""
   print(f"[PID {os.getpid()}] Starting snapshot for '{name}' at {url}...")
   driver = None
   try:
-    # The driver is found on the PATH, no argument needed
     driver = setup_webdriver()
-    driver.get(url)
+    with _alarm_timeout(SNAPSHOT_TIMEOUT,
+                        f"Snapshot timed out after {SNAPSHOT_TIMEOUT}s"):
+      driver.get(url)
 
-    # Robust wait for the page to load completely.
-    try:
-      WebDriverWait(driver, WAIT_TIMEOUT).until(
-          EC.presence_of_element_located((By.TAG_NAME, "body")))
-      time.sleep(5)  # Additional sleep to ensure full rendering
-      print(f"[PID {os.getpid()}] Page '{name}' loaded. ✅")
-    except TimeoutException:
-      print(
-          f"[PID {os.getpid()}] Warning: Timed out waiting for primary element (body) on '{name}'. Proceeding with fallback sleep. ⏳"
-      )
-      time.sleep(5)
+      # Robust wait for the page to load completely.
+      try:
+        WebDriverWait(driver, WAIT_TIMEOUT).until(
+            EC.presence_of_element_located((By.TAG_NAME, "body")))
+        time.sleep(5)  # Additional sleep to ensure full rendering
+        print(f"[PID {os.getpid()}] Page '{name}' loaded. ✅")
+      except TimeoutException:
+        print(
+            f"[PID {os.getpid()}] Warning: Timed out waiting for primary element (body) on '{name}'. Proceeding with fallback sleep. ⏳"
+        )
+        time.sleep(5)
 
-    percy_snapshot(driver, name, responsiveSnapshotCapture=True)
-    print(f"[PID {os.getpid()}] Snapshot taken for '{name}'. Done. 🎉")
+      percy_snapshot(driver, name, responsiveSnapshotCapture=responsive)
+      print(f"[PID {os.getpid()}] Snapshot taken for '{name}'. Done. 🎉")
   except Exception as e:
     print(
         f"[PID {os.getpid()}] An error occurred while processing '{name}': {e} ❌"
@@ -115,7 +176,7 @@ def take_single_snapshot(name: str, url: str):
     return False
   finally:
     if driver:
-      driver.quit()
+      _quit_driver_safely(driver, name)
 
   return True
 
@@ -123,6 +184,11 @@ def take_single_snapshot(name: str, url: str):
 # --- Main Execution ---
 def main():
   """Main function to parse arguments, setup, run snapshots, and clean up."""
+  for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+      with contextlib.suppress(AttributeError, TypeError, ValueError, OSError):
+        stream.reconfigure(line_buffering=True)
+
   parser = argparse.ArgumentParser(
       description="Run Percy snapshots for specified environment.")
   parser.add_argument(
@@ -153,7 +219,7 @@ def main():
       raise ValueError(f"Invalid environment: {environment}")
 
     # Load all URLs
-    all_urls = list(load_urls(base_url).items())
+    all_urls = load_urls(base_url)
     total_urls = len(all_urls)
 
     # Get sharding info from environment variables
@@ -170,11 +236,12 @@ def main():
     )
 
     all_success = True
-    for i, (name, url) in enumerate(shard_urls):
+    for i, entry in enumerate(shard_urls):
       if i > 0 and delay > 0:
         print(f"⏳ Waiting {delay} seconds before next snapshot...")
         time.sleep(delay)
-      if not take_single_snapshot(name, url):
+      if not take_single_snapshot(entry["name"], entry["url"],
+                                  entry["responsive"]):
         all_success = False
 
     if all_success:

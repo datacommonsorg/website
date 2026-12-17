@@ -44,6 +44,31 @@ cfg = libconfig.get_config()
 logger = logging.getLogger(__name__)
 
 
+class DataCommonsApiError(ValueError):
+  """Error raised when a Data Commons API response has a non-200 status.
+
+  Attributes:
+    status_code: The HTTP status code of the response.
+  """
+
+  def __init__(self, status_code: int, message: str) -> None:
+    super().__init__(message)
+    self.status_code = status_code
+
+
+def _build_api_error(response: requests.Response) -> DataCommonsApiError:
+  """Builds a DataCommonsApiError for a non-200 HTTP response."""
+  message = "An HTTP {} code ({}) was returned by the mixer".format(
+      response.status_code, response.reason)
+  try:
+    payload = response.json()
+  except ValueError:
+    payload = None
+  if isinstance(payload, dict) and "message" in payload:
+    message += ":\n{}".format(payload["message"])
+  return DataCommonsApiError(response.status_code, message)
+
+
 def get_basic_request_headers() -> dict:
   headers = {
       "Content-Type": "application/json",
@@ -75,10 +100,7 @@ def _get_uncached(url: str, skip_cache: bool = False):
   response = requests.get(url, headers=headers)
   call_logger.finish(response)
   if response.status_code != 200:
-    raise ValueError(
-        "An HTTP {} code ({}) was returned by the mixer:\n{}".format(
-            response.status_code, response.reason,
-            response.json()["message"]))
+    raise _build_api_error(response)
   res_json = response.json()
   response_id = response.headers.get(MIXER_RESPONSE_ID_HEADER)
   # This is used to log cached and uncached mixer usage and is a list to be compatible with other cachable
@@ -116,10 +138,7 @@ def post_wrapper(url, req_str: str, headers_str: str | None = None):
   call_logger.finish(response)
 
   if response.status_code != 200:
-    raise ValueError(
-        "An HTTP {} code ({}) was returned by the mixer:\n{}".format(
-            response.status_code, response.reason,
-            response.json()["message"]))
+    raise _build_api_error(response)
   res_json = response.json()
   response_id = response.headers.get(MIXER_RESPONSE_ID_HEADER)
   # This is used to log cached mixer usage and is a list to be compatible with other cached

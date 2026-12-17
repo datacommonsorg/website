@@ -18,31 +18,93 @@
 # For manual or test builds, use: ./scripts/push_cdc_services_image.sh <my-test-tag>
 
 steps:
-  - id: update-submods
+  - id: resolve-submodules
     name: gcr.io/cloud-builders/git
     entrypoint: bash
     args:
       - -c
       - |
-        set -e
-        set -o pipefail
-        ./scripts/update_submods_for_cdc_autopush.sh | tail -1 >"$_IMAGE_LABEL_PATH"
+        set -euo pipefail
+        # Pull live master HEAD from mixer (rather than the pinned submodule
+        # commit in website) so mixer merges are picked up immediately.
+        # import is not copied into the image, so read its master hash without cloning.
+        git submodule update --init --remote mixer
+        website_sha="$(git rev-parse HEAD)"
+        mixer_sha="$(git -C mixer rev-parse HEAD)"
+        import_hash="$(git ls-remote https://github.com/datacommonsorg/import.git refs/heads/master | cut -c1-7)"
+        if [[ -z "$$import_hash" ]]; then
+          echo "Error: failed to resolve import master SHA via git ls-remote." >&2
+          exit 1
+        fi
+        commits_label="$${website_sha:0:7}-$${mixer_sha:0:7}-$${import_hash}"
+        # Cloud Build steps run in separate containers and only share /workspace,
+        # so write the resolved SHAs to a temp file for downstream steps to source.
+        cat >/workspace/.hashes_env <<EOF
+        WEBSITE_SHA=$${website_sha}
+        MIXER_SHA=$${mixer_sha}
+        COMMITS_LABEL=$${commits_label}
+        EOF
+        cat /workspace/.hashes_env
     waitFor: ["-"]
 
-  - id: build-and-tag-latest-services
-    name: gcr.io/datcom-ci/deploy-tool
+  - id: build-and-push-services
+    name: gcr.io/cloud-builders/docker
     entrypoint: bash
     args:
       - -c
       - |
-        set -e
-        image_label=$(cat "$_IMAGE_LABEL_PATH")
-        rm -f "$_IMAGE_LABEL_PATH"
-        ./scripts/build_cdc_services_and_tag_latest.sh "$image_label"
-    waitFor: ["update-submods"]
+        set -euo pipefail
+        # Load commit SHAs and image tag written by the resolve-submodules step.
+        source /workspace/.hashes_env
+        image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
+        if docker manifest inspect "$$image_ref" >/dev/null 2>&1; then
+          echo "Image $$image_ref already exists; skipping build."
+          exit 0
+        fi
+        DOCKER_BUILDKIT=1 docker build --pull -f build/cdc_services/Dockerfile \
+          --cache-from gcr.io/datcom-ci/datacommons-services:latest \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          --build-arg MIXER_HASH="$${MIXER_SHA:0:7}" \
+          --build-arg WEBSITE_HASH="$${WEBSITE_SHA:0:7}" \
+          --tag "$$image_ref" \
+          .
+        docker push "$$image_ref"
+    waitFor: ["resolve-submodules"]
 
-substitutions:
-  _IMAGE_LABEL_PATH: "/workspace/.tmp_cdc_autopush_image_label.txt"
+  # Update :latest in a dedicated step so both fresh builds and skipped
+  # (already-existing) images get tagged, while guarding against concurrent Pub/Sub
+  # builds finishing out of order and rolling :latest back to an older commit.
+  - id: tag-latest-if-fresh
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        # Load commit SHAs and image tag written by the resolve-submodules step.
+        source /workspace/.hashes_env
+        # Compare the built commits against live master on GitHub; if a newer
+        # merge already landed in website or mixer, leave :latest alone
+        # (the immutable :<COMMITS_LABEL> image is still pushed).
+        # import is omitted because datacommons-services does not embed import/
+        # and has no import push trigger.
+        current_website_sha="$(git ls-remote https://github.com/datacommonsorg/website.git refs/heads/master | awk '{print $$1}')"
+        current_mixer_sha="$(git ls-remote https://github.com/datacommonsorg/mixer.git refs/heads/master | awk '{print $$1}')"
+        if [[ -z "$$current_website_sha" || -z "$$current_mixer_sha" ]]; then
+          echo "Error: failed to resolve remote master SHAs via git ls-remote." >&2
+          exit 1
+        fi
+        if [[ "$$current_website_sha" != "$$WEBSITE_SHA" ]]; then
+          echo "website master moved ahead (built $$WEBSITE_SHA, current $$current_website_sha); skipping :latest update."
+          exit 0
+        fi
+        if [[ "$$current_mixer_sha" != "$$MIXER_SHA" ]]; then
+          echo "mixer master moved ahead (built $$MIXER_SHA, current $$current_mixer_sha); skipping :latest update."
+          exit 0
+        fi
+        image_ref="gcr.io/datcom-ci/datacommons-services:$${COMMITS_LABEL}"
+        gcloud container images add-tag --quiet "$$image_ref" gcr.io/datcom-ci/datacommons-services:latest
+    waitFor: ["build-and-push-services"]
 
 timeout: 3600s
 

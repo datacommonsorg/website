@@ -22,12 +22,15 @@ from requests import Response
 
 from server.lib.cache import cache
 from server.lib.cache import should_skip_cache
+from server.services import datacommons as dc
 from server.services.datacommons import _get_best_type
 from server.services.datacommons import get_basic_request_headers
 from server.services.datacommons import nl_search_vars
 from server.services.datacommons import nl_search_vars_in_parallel
 from server.services.datacommons import v2node_paginated
 from server.services.datacommons import version
+from shared.lib.constants import MIXER_RESPONSE_ID_FIELD
+from shared.lib.constants import MIXER_RESPONSE_ID_HEADER
 
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEST_DATA_DIR = os.path.join(MODULE_DIR, "..", "test_data", "datacommons")
@@ -443,6 +446,136 @@ class TestGetBestType(unittest.TestCase):
 
     # List with only custom non-ranking type -> should return it
     self.assertEqual(_get_best_type(['SomeCustomType']), 'SomeCustomType')
+
+
+def _make_response(status_code: int,
+                   reason: str,
+                   body: str,
+                   headers: dict | None = None) -> Response:
+  """Constructs a requests.Response with UTF-8 encoded body bytes."""
+  response = Response()
+  response.status_code = status_code
+  response.reason = reason
+  response._content = body.encode("utf-8")
+  response.encoding = "utf-8"
+  if headers:
+    response.headers.update(headers)
+  return response
+
+
+class TestServiceDataCommonsHttpResponses(unittest.TestCase):
+  """Tests error and success handling in datacommons.get and post_wrapper."""
+
+  def setUp(self):
+    self.app = Flask(__name__)
+    # init_app binds the shared cache object to the given app. The binding is
+    # restored in tearDown, so that later tests do not use this app's cache.
+    self._orig_cache_app = cache.app
+    cache.init_app(self.app,
+                   config={
+                       "CACHE_TYPE":
+                           "server.lib.cache.cohort_aware_simple_cache_factory"
+                   })
+    self.app_context = self.app.app_context()
+    self.app_context.push()
+
+  def tearDown(self):
+    self.app_context.pop()
+    cache.app = self._orig_cache_app
+
+  def _http_callers(self):
+    return [
+        ("get", "server.services.datacommons.requests.get", dc.get),
+        ("post_wrapper", "server.services.datacommons.requests.post",
+         lambda url: dc.post_wrapper(url, "{}")),
+    ]
+
+  def test_error_response_json_with_message(self):
+    # Test: JSON error response containing a "message" key.
+    # Situation: get and post_wrapper receive HTTP 400 JSON bodies with
+    #   non-empty and empty "message" values.
+    # Expectation: Both raise DataCommonsApiError (a ValueError) with
+    #   status_code 400 and a message that ends with the API message.
+    for msg in ("invalid node", ""):
+      body = json.dumps({"message": msg})
+      expected = f"An HTTP 400 code (Bad Request) was returned by the mixer:\n{msg}"
+      for name, target, call in self._http_callers():
+        with self.subTest(caller=name, message=msg):
+          with mock.patch(target,
+                          return_value=_make_response(400, "Bad Request",
+                                                      body)):
+            with self.assertRaises(dc.DataCommonsApiError) as ctx:
+              call(f"https://example.test/{name}/{len(msg)}")
+          self.assertIsInstance(ctx.exception, ValueError)
+          self.assertEqual(ctx.exception.status_code, 400)
+          self.assertEqual(str(ctx.exception), expected)
+
+  def test_error_response_without_api_message(self):
+    # Test: Error response whose body does not carry an API error message.
+    # Situation: get and post_wrapper receive HTTP 403 with an HTML page, an
+    #   empty body, and JSON bodies that are not an object with "message".
+    # Expectation: Both raise DataCommonsApiError (a ValueError) with
+    #   status_code 403 and a message that names only the status and reason.
+    bodies = (
+        "<!doctype html><title>403</title>403 Forbidden",
+        "",
+        '{"error": "missing"}',
+        '["unexpected"]',
+        "null",
+    )
+    for idx, body in enumerate(bodies):
+      for name, target, call in self._http_callers():
+        with self.subTest(caller=name, body=body):
+          with mock.patch(target,
+                          return_value=_make_response(403, "Forbidden", body)):
+            with self.assertRaises(dc.DataCommonsApiError) as ctx:
+              call(f"https://example.test/{name}/nomsg/{idx}")
+          self.assertIsInstance(ctx.exception, ValueError)
+          self.assertEqual(ctx.exception.status_code, 403)
+          self.assertEqual(
+              str(ctx.exception),
+              "An HTTP 403 code (Forbidden) was returned by the mixer")
+
+  def test_error_response_is_not_cached(self):
+    # Test: Error responses bypass memoization.
+    # Situation: The first call returns HTTP 403 HTML, and the second identical
+    #   call returns HTTP 200 JSON with SimpleCache enabled.
+    # Expectation: The first call raises DataCommonsApiError, and the second
+    #   call invokes the underlying HTTP function again and returns the 200
+    #   JSON payload.
+    for name, target, call in self._http_callers():
+      with self.subTest(caller=name):
+        url = f"https://example.test/{name}/retry"
+        responses = [
+            _make_response(403, "Forbidden", "403 Forbidden"),
+            _make_response(200, "OK", '{"ok": true}'),
+        ]
+        with mock.patch(target, side_effect=responses) as mock_http:
+          with self.assertRaises(dc.DataCommonsApiError):
+            call(url)
+          self.assertEqual(call(url), {"ok": True})
+        self.assertEqual(mock_http.call_count, 2)
+
+  def test_success_response_returns_json_with_response_id_and_caches(self):
+    # Test: Successful 200 response handling and memoization.
+    # Situation: get and post_wrapper receive HTTP 200 JSON with a mixer
+    #   response ID header, called twice with the same arguments.
+    # Expectation: Both attach MIXER_RESPONSE_ID_FIELD and serve the second
+    #   call from cache without repeating the HTTP request.
+    for name, target, call in self._http_callers():
+      with self.subTest(caller=name):
+        url = f"https://example.test/{name}/ok"
+        resp = _make_response(200,
+                              "OK",
+                              '{"data": {}}',
+                              headers={MIXER_RESPONSE_ID_HEADER: "resp-123"})
+        with mock.patch(target, return_value=resp) as mock_http:
+          first = call(url)
+          second = call(url)
+        expected = {"data": {}, MIXER_RESPONSE_ID_FIELD: ["resp-123"]}
+        self.assertEqual(first, expected)
+        self.assertEqual(second, expected)
+        self.assertEqual(mock_http.call_count, 1)
 
 
 class TestVersionCaching(unittest.TestCase):
