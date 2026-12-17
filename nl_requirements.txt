@@ -1,7 +1,7 @@
 frozendict==2.3.4
 fsspec==2026.6.0
 datasets==5.0.1
-google-cloud-aiplatform==1.125.0
+google-cloud-aiplatform==1.133.0
 google-cloud-storage==3.0.0
 pandas==2.1.1
 scikit-learn==1.5.0
