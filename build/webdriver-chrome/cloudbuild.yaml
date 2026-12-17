@@ -12,18 +12,70 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-substitutions:
-  _VERS: "2026-12-15"
+# Builds, smoke-tests, and pushes gcr.io/datcom-ci/webdriver-chrome.
+# Designed to run from the repository root (both for Cloud Build triggers and
+# manual `gcloud builds submit --config=build/webdriver-chrome/cloudbuild.yaml .`).
 
 steps:
   - name: "gcr.io/cloud-builders/docker"
+    id: "build"
+    dir: "build/webdriver-chrome"
+    entrypoint: "bash"
     args:
-      - build
-      - "--build-arg=VERS=${_VERS}"
-      - --tag=gcr.io/datcom-ci/webdriver-chrome:${_VERS}
-      - --tag=gcr.io/datcom-ci/webdriver-chrome:latest
-      - "."
+      - "-eu"
+      - "-c"
+      - |
+        TAG="${_TAG}"
+        if [ -z "$${TAG}" ]; then
+          DATE="$$(date +%Y-%m-%d)"
+          if [ -n "${SHORT_SHA}" ]; then TAG="$${DATE}-${SHORT_SHA}"; else TAG="$${DATE}"; fi
+        fi
+        echo "Building gcr.io/datcom-ci/webdriver-chrome:$${TAG} and :latest"
+        echo "$${TAG}" > /workspace/.webdriver_chrome_tag
+        docker build \
+          --pull \
+          --tag="gcr.io/datcom-ci/webdriver-chrome:$${TAG}" \
+          --tag="gcr.io/datcom-ci/webdriver-chrome:latest" \
+          .
 
-images:
-  - "gcr.io/datcom-ci/webdriver-chrome:${_VERS}"
-  - "gcr.io/datcom-ci/webdriver-chrome:latest"
+  - name: "gcr.io/datcom-ci/webdriver-chrome:latest"
+    id: "smoke-test"
+    waitFor: ["build"]
+    entrypoint: "bash"
+    args:
+      - "-eu"
+      - "-c"
+      - |
+        python3 --version
+        google-chrome --version
+        chromedriver --version
+        CHROME_MAJOR="$$(google-chrome --version | awk '{print $$3}' | cut -d. -f1)"
+        DRIVER_MAJOR="$$(chromedriver --version | awk '{print $$2}' | cut -d. -f1)"
+        test "$${CHROME_MAJOR}" = "$${DRIVER_MAJOR}"
+        uv --version
+        gcloud --version | head -n 1
+        test "$$(TZ=America/Los_Angeles date +%Z)" = "PST" -o "$$(TZ=America/Los_Angeles date +%Z)" = "PDT"
+        python3 -m venv /tmp/smoke_venv
+        /tmp/smoke_venv/bin/python3 -m pip --version
+        rm -rf /tmp/smoke_venv
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "push"
+    waitFor: ["smoke-test"]
+    entrypoint: "bash"
+    args:
+      - "-eu"
+      - "-c"
+      - |
+        TAG="$$(cat /workspace/.webdriver_chrome_tag)"
+        docker push "gcr.io/datcom-ci/webdriver-chrome:$${TAG}"
+        docker push "gcr.io/datcom-ci/webdriver-chrome:latest"
+
+substitutions:
+  _TAG: ""
+
+options:
+  machineType: "E2_HIGHCPU_8"
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: "1800s"
