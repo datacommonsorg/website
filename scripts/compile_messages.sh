@@ -28,10 +28,10 @@ do
 done
 cd ..
 
-python3 -m venv .venv
-source .venv/bin/activate
-pip3 install -r server/requirements.txt -q
+source scripts/utils.sh
+assert_uv
+uv sync --project server --locked --no-default-groups --no-install-project -q
 for LOCALE in $LOCALES;
 do
-  .venv/bin/pybabel compile -d server/i18n -f -D all -l $LOCALE
+  uv run --project server --no-sync pybabel compile -d server/i18n -f -D all -l $LOCALE
 done

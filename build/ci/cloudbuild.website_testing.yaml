@@ -20,7 +20,7 @@ steps:
       - -c
       - |
         pip install uv
-        ./run_test.sh --setup_python
+        uv sync --project server --locked --no-default-groups --no-install-project
         exit 0
 
   # Run Website sanity
