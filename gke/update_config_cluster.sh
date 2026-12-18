@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Renders and applies MultiClusterIngress, MultiClusterService, and
-# BackendConfig manifests to the Fleet config cluster, and syncs
+# Renders and applies MultiClusterIngress, MultiClusterService, BackendConfig,
+# and optional FrontendConfig manifests to the Fleet config cluster, and syncs
 # BackendConfig manifests to all other READY Fleet member clusters matching
 # cluster_prefix before applying MCI/MCS changes.
 
@@ -679,6 +679,7 @@ DISCOVER_BASE_PATH=$(get_helm_value '.agentic.discover.basePath')
 DISCOVER_BASE_PATH="${DISCOVER_BASE_PATH%/}"
 WEBSITE_IAP_ENABLED=$(get_helm_value '.website.iap.enabled')
 AGENTIC_IAP_ENABLED=$(get_helm_value '.agentic.iap.enabled')
+REDIRECT_TO_HTTPS=$(get_helm_value '.ingress.redirectToHttps')
 WEBSITE_SECURITY_POLICY=$(get_helm_value '.website.securityPolicy // ""')
 AGENTIC_SECURITY_POLICY=$(get_helm_value '.agentic.securityPolicy // ""')
 RFC1035_LABEL_REGEX='^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$'
@@ -779,6 +780,9 @@ cp backendconfig.yaml.tpl backendconfig.yaml
 cp mci.yaml.tpl mci.yaml
 IP="$IP" yq eval -i '.metadata.annotations."networking.gke.io/static-ip" = strenv(IP)' mci.yaml
 PRE_SHARED_CERTS="$PRE_SHARED_CERTS" yq eval -i '.metadata.annotations."networking.gke.io/pre-shared-certs" = strenv(PRE_SHARED_CERTS)' mci.yaml
+if [[ $REDIRECT_TO_HTTPS == "true" ]]; then
+  yq eval -i '.metadata.annotations."networking.gke.io/frontend-config" = "frontendconfig"' mci.yaml
+fi
 
 # Populate or remove the agentic BackendConfig and Discover routes based on Helm config.
 if [[ $AGENTIC_ENABLED != "true" ]]; then
@@ -803,7 +807,12 @@ validate_all_cluster_backendconfigs
 guard_live_mci_pre_shared_certs
 
 # Collect manifests to apply to the Fleet config cluster (or preview via kubectl diff in --dry-run mode).
-MANIFESTS=(backendconfig.yaml mci.yaml website_mcs.yaml)
+# Apply frontendconfig.yaml before mci.yaml so the FrontendConfig exists before website-mci references it.
+MANIFESTS=(backendconfig.yaml)
+if [[ $REDIRECT_TO_HTTPS == "true" ]]; then
+  MANIFESTS+=(frontendconfig.yaml)
+fi
+MANIFESTS+=(mci.yaml website_mcs.yaml)
 if [[ $AGENTIC_ENABLED == "true" ]]; then
   MANIFESTS+=(website_agentic_mcs.yaml)
 fi
