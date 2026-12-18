@@ -16,23 +16,17 @@
 # #### Stage 1: Install the Python requirements into a virtual env. ####
 FROM python:3.11.14-slim AS python-venv
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /bin/uv
+
 WORKDIR /workspace
 
-# git is required to install the git+https requirement in
-# server/requirements.txt.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
-    && rm -rf /var/lib/apt/lists/*
+COPY server/pyproject.toml server/uv.lock /workspace/server/
 
-COPY server/requirements.txt /workspace/server/requirements.txt
-
-# Create a virtual env, install the requirements into it, and remove the
-# packaging tools, which are not used at runtime.
-RUN python -m venv /workspace/venv
-ENV PATH="/workspace/venv/bin:$PATH"
-# --no-cache-dir disables pip's cache under ~/.cache, which can be a few GB.
-RUN pip3 install --no-cache-dir -r /workspace/server/requirements.txt \
-    && python -m pip uninstall -y pip setuptools wheel
+# Install locked runtime dependencies into /workspace/venv without
+# dev/lint/test groups or packaging tools (pip, setuptools, wheel).
+ENV UV_PROJECT_ENVIRONMENT=/workspace/venv \
+    UV_PYTHON_DOWNLOADS=never
+RUN uv sync --project server --locked --no-default-groups --no-install-project --no-cache
 
 
 # #### Stage 2: Build the static assets. ####

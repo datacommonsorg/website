@@ -16,9 +16,11 @@ import unittest
 from unittest.mock import patch
 
 from flask import request
+from requests import Response
 
 from server.lib.i18n import AVAILABLE_LANGUAGES
 from server.lib.i18n_messages import get_place_type_to_locale_message
+from server.services import datacommons as dc
 from server.tests.utils import mock_feature_flags
 from web_app import app
 
@@ -230,3 +232,74 @@ class TestRedirectToPlacePage(unittest.TestCase):
       # Verify redirect was called with the URL from url_for
       mock_redirect.assert_called_once_with(
           '/place/geoId/06?category=Health&hl=en&utm_medium=explore')
+
+
+def _make_api_response(status_code: int, reason: str, body: bytes) -> Response:
+  """Builds a requests.Response as the Data Commons API client receives it."""
+  response = Response()
+  response.status_code = status_code
+  response.reason = reason
+  response._content = body
+  response.encoding = 'utf-8'
+  return response
+
+
+class TestPlacePageApiErrors(unittest.TestCase):
+  """Tests how the place page route handles Data Commons API errors."""
+
+  def test_place_renders_without_name_when_api_rejects_place_id(self):
+    # Test: The API rejects the place ID during the name lookup.
+    # Situation: get_i18n_name raises DataCommonsApiError with 400, 403, and
+    #   404.
+    # Expectation: GET /place/<dcid> returns 200 with an empty place name, for
+    #   which the client shows "Place not found.".
+    for status_code in (400, 403, 404):
+      with self.subTest(status_code=status_code):
+        err = dc.DataCommonsApiError(status_code, 'rejected')
+        with patch('server.routes.shared_api.place.get_i18n_name',
+                   side_effect=err):
+          response = app.test_client().get('/place/geoId/06')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'data-place-name=""', response.data)
+
+  def test_place_page_for_rejected_xss_dcid_matches_unknown_place(self):
+    # Test: The API rejects an XSS-shaped place ID with a non-JSON body.
+    # Situation: requests.post returns an HTTP 403 HTML page for
+    #   /place/"><svg/onload="alert(document.domain)".
+    # Expectation: GET returns 200 with the same body as for a place that does
+    #   not exist, and the body does not contain "<svg".
+    url = '/place/%22%3E%3Csvg%2Fonload%3D%22alert(document.domain)%22'
+    rejected = _make_api_response(
+        403, 'Forbidden', b'<!doctype html><title>403</title>403 Forbidden')
+    unknown_place = _make_api_response(200, 'OK', b'{}')
+
+    with patch('server.services.datacommons.requests.post',
+               return_value=rejected):
+      response = app.test_client().get(url)
+    with patch('server.services.datacommons.requests.post',
+               return_value=unknown_place):
+      unknown_place_response = app.test_client().get(url)
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data, unknown_place_response.data)
+    self.assertNotIn(b'<svg', response.data)
+
+  def test_place_fails_for_errors_that_do_not_reject_the_place_id(self):
+    # Test: A lookup that fails with another status fails the request.
+    # Situation: get_i18n_name raises DataCommonsApiError with 401, 429, 500,
+    #   and 503, and a ValueError that is not a DataCommonsApiError.
+    # Expectation: GET /place/<dcid> returns 500, so that the page of a place
+    #   that exists is not rendered and cached as "Place not found.".
+    errors = [
+        dc.DataCommonsApiError(401, 'unauthenticated'),
+        dc.DataCommonsApiError(429, 'throttled'),
+        dc.DataCommonsApiError(500, 'server error'),
+        dc.DataCommonsApiError(503, 'unavailable'),
+        ValueError('plain value error'),
+    ]
+    for err in errors:
+      with self.subTest(err=repr(err)):
+        with patch('server.routes.shared_api.place.get_i18n_name',
+                   side_effect=err):
+          response = app.test_client().get('/place/geoId/06')
+        self.assertEqual(response.status_code, 500)

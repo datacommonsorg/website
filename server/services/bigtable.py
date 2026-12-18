@@ -69,7 +69,9 @@ async def write_row(session_info: Dict, data: Dict, ctr: Dict):
   # The session_id starts with a rand to avoid hotspots.
   row_key = get_row_key(session_info['id'], project_id)
   row = table.direct_row(row_key)
-  mixer_version = dc.version()
+  # Cache Mixer version metadata since write_row runs on every logged Explore
+  # query and only logs rarely changing fields (gitHash and tables).
+  mixer_version = dc.version(skip_cache=False)
   version = {
       'website_hash': os.environ.get("WEBSITE_HASH"),
       'mixer_hash': mixer_version.get('gitHash', ''),

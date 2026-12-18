@@ -14,7 +14,7 @@
 
 steps:
   - id: run_tests
-    name: gcr.io/datcom-ci/webdriver-chrome:2026-05-09
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/sh
     waitFor: ["-"]
     args:

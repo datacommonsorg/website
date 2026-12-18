@@ -44,6 +44,31 @@ cfg = libconfig.get_config()
 logger = logging.getLogger(__name__)
 
 
+class DataCommonsApiError(ValueError):
+  """Error raised when a Data Commons API response has a non-200 status.
+
+  Attributes:
+    status_code: The HTTP status code of the response.
+  """
+
+  def __init__(self, status_code: int, message: str) -> None:
+    super().__init__(message)
+    self.status_code = status_code
+
+
+def _build_api_error(response: requests.Response) -> DataCommonsApiError:
+  """Builds a DataCommonsApiError for a non-200 HTTP response."""
+  message = "An HTTP {} code ({}) was returned by the mixer".format(
+      response.status_code, response.reason)
+  try:
+    payload = response.json()
+  except ValueError:
+    payload = None
+  if isinstance(payload, dict) and "message" in payload:
+    message += ":\n{}".format(payload["message"])
+  return DataCommonsApiError(response.status_code, message)
+
+
 def get_basic_request_headers() -> dict:
   headers = {
       "Content-Type": "application/json",
@@ -66,19 +91,16 @@ def get_basic_request_headers() -> dict:
   return headers
 
 
-# Log the mixer response IDs to capture this call to mixer in the mixer usage logs
-@memoize_and_log_mixer_usage(timeout=TIMEOUT, unless=should_skip_cache)
-def get(url: str):
+def _get_uncached(url: str, skip_cache: bool = False):
   headers = get_basic_request_headers()
+  if skip_cache:
+    headers['X-Skip-Cache'] = 'true'
   # Send the request and verify the request succeeded
   call_logger = log.ExtremeCallLogger()
   response = requests.get(url, headers=headers)
   call_logger.finish(response)
   if response.status_code != 200:
-    raise ValueError(
-        "An HTTP {} code ({}) was returned by the mixer:\n{}".format(
-            response.status_code, response.reason,
-            response.json()["message"]))
+    raise _build_api_error(response)
   res_json = response.json()
   response_id = response.headers.get(MIXER_RESPONSE_ID_HEADER)
   # This is used to log cached and uncached mixer usage and is a list to be compatible with other cachable
@@ -86,6 +108,12 @@ def get(url: str):
   if response_id:
     res_json[MIXER_RESPONSE_ID_FIELD] = [response_id]
   return res_json
+
+
+# Log the mixer response IDs to capture this call to mixer in the mixer usage logs
+@memoize_and_log_mixer_usage(timeout=TIMEOUT, unless=should_skip_cache)
+def get(url: str):
+  return _get_uncached(url)
 
 
 def post(url: str, req: Dict):
@@ -110,10 +138,7 @@ def post_wrapper(url, req_str: str, headers_str: str | None = None):
   call_logger.finish(response)
 
   if response.status_code != 200:
-    raise ValueError(
-        "An HTTP {} code ({}) was returned by the mixer:\n{}".format(
-            response.status_code, response.reason,
-            response.json()["message"]))
+    raise _build_api_error(response)
   res_json = response.json()
   response_id = response.headers.get(MIXER_RESPONSE_ID_HEADER)
   # This is used to log cached mixer usage and is a list to be compatible with other cached
@@ -726,12 +751,14 @@ def translate(sparql, mapping):
   return post(url, {"schema_mapping": mapping, "sparql": sparql})
 
 
-def version():
+def version(skip_cache: bool = True):
   """Returns the version of mixer.
 
     Currently all service groups must have the same version.
     """
   url = get_health_check_urls()[0]
+  if skip_cache:
+    return _get_uncached(url, skip_cache=True)
   return get(url)
 
 

@@ -52,9 +52,8 @@ _DEFAULT_CATALOG_PATHS = [
     '/datacommons/nl/catalog.yaml'
 ]
 
-# env from checked in file for autopush instance. Used for local and testing.
-_ENV_CODE_PATH = _path_from_current_file(
-    '../deploy/helm_charts/envs/autopush.yaml')
+# Legacy autopush env config for local nl_server and offline tools/nl/ scripts.
+_ENV_CODE_PATH = _path_from_current_file('autopush_env.yaml')
 # env from mounted file, this is for GKE deployments
 _ENV_MOUNT_PATH = '/datacommons/nl/env.yaml'
 # env from user provided file, this is for custom DCs
@@ -199,8 +198,7 @@ def read_env() -> Env:
   else:
     # use env from code. This is for local and testing
     with open(_ENV_CODE_PATH) as f:
-      full_nl_config = yaml.safe_load(f.read())
-      e = Env.from_dict(full_nl_config['nl']['env'])
+      e = Env.from_dict(yaml.safe_load(f.read()))
   return e
 
 

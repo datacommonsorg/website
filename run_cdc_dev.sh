@@ -204,7 +204,7 @@ fi
 
 # Start Website server.
 echo "Starting Website Server..."
-website_command="uv run --project server python3 web_app.py 8080"
+website_command="uv run --project server --locked python3 web_app.py 8080"
 if [[ "$VERBOSE" == "true" ]]; then
   eval "$website_command &"
 else
