@@ -56,7 +56,7 @@ export GOOGLE_CLOUD_PROJECT=datcom-website-dev
 source scripts/utils.sh
 assert_uv
 if [[ $NO_PIP != "true" ]]; then
-  uv sync --project server --locked --no-default-groups --no-install-project
+  uv sync --project server --locked --no-default-groups --group test --no-install-project
 fi
 
 # Clean up any potential previous output

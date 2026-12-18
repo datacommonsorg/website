@@ -24,7 +24,7 @@ function setup_python {
   assert_uv
   uv venv .venv --allow-existing
   echo "installing server dependencies from server/pyproject.toml"
-  UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-default-groups --no-install-project --inexact -q
+  UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-default-groups --group test --no-install-project --inexact -q
   echo "installing torch_requirements.txt"
   uv pip install -r torch_requirements.txt -q --index-url https://download.pytorch.org/whl/cpu
   echo "installing nl_server/requirements.txt"
