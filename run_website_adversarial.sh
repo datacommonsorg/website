@@ -24,11 +24,10 @@ NO_PIP=$2
 
 export GOOGLE_CLOUD_PROJECT=datcom-website-dev
 
-python3 -m venv .venv
-source .venv/bin/activate
+source scripts/utils.sh
+assert_uv
 if [[ $NO_PIP != "true" ]]; then
-  python3 -m pip install --upgrade pip setuptools
-  pip3 install -r server/requirements.txt
+  uv sync --project server --locked --no-default-groups --no-install-project
 fi
 
 # copy input files
@@ -45,7 +44,7 @@ for dc in "${dc_list[@]}"
 do
   echo "  ==================================================================================="
   echo "  Executing the Adversarial Test against the $dc index, detection and fulfillment."
-  python3 server/integration_tests/standalone/adversarial.py --mode=run_all --dc="$dc" --base_url="https://$domain"
+  uv run --project server --no-sync python3 server/integration_tests/standalone/adversarial.py --mode=run_all --dc="$dc" --base_url="https://$domain"
   gcloud storage cp ./output/$dc/reports/* gs://datcom-website-adversarial/reports/$dc/$domain/$date_str/
   rm -rf ./output/$dc/*
   echo "  Finished the Adversarial Test against the $dc index, detection and fulfillment."

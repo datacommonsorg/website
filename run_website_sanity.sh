@@ -53,11 +53,10 @@ NO_PIP=$2
 export FLASK_ENV=webdriver
 export GOOGLE_CLOUD_PROJECT=datcom-website-dev
 
-python3 -m venv .venv
-source .venv/bin/activate
+source scripts/utils.sh
+assert_uv
 if [[ $NO_PIP != "true" ]]; then
-  python3 -m pip install --upgrade pip setuptools
-  pip3 install -r server/requirements.txt
+  uv sync --project server --locked --no-default-groups --no-install-project
 fi
 
 # Clean up any potential previous output
@@ -67,6 +66,6 @@ date_str=$(TZ="America/Los_Angeles" date +"%Y_%m_%d_%H_%M_%S")
 # Clean domain for GCS path (remove protocol and trailing slash)
 clean_domain=$(echo "$domain" | sed -E 's|https?://||; s|/$||')
 
-python3 server/webdriver/tests/standalone/sanity.py --mode=home --url="$domain"
+uv run --project server --no-sync python3 server/webdriver/tests/standalone/sanity.py --mode=home --url="$domain"
 gcloud storage cp ./output/*.csv gs://datcom-website-sanity/$clean_domain/$date_str/
 rm ./output/*.csv

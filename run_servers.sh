@@ -65,9 +65,9 @@ assert_uv
 
 echo "Starting Website server..."
 if [[ $VERBOSE == "true" ]]; then
-  uv run --project server python3 web_app.py 8090 &
+  uv run --project server --locked python3 web_app.py 8090 &
 else
-  uv run --project server python3 web_app.py 8090 > /dev/null 2>&1 &
+  uv run --project server --locked python3 web_app.py 8090 > /dev/null 2>&1 &
 fi
 WEB_PID=$!
 
