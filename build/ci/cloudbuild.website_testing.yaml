@@ -14,13 +14,12 @@
 
 steps:
   - id: setup_python
-    name: python:3.11.3
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
       - |
-        pip install uv
-        uv sync --project server --locked --no-default-groups --no-install-project
+        uv sync --project server --locked --no-default-groups --group test --no-install-project
         exit 0
 
   # Run Website sanity
