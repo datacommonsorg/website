@@ -114832,14 +114832,6 @@ https://datacommons.org/browser/Annual_Consumption_Electricity_EnergyIndustryOwn
 https://datacommons.org/tools/statvar#sv=Annual_Consumption_Electricity_EnergyIndustryOwnUse
 https://datacommons.org/browser/Annual_Consumption_Coal_PaperPulpPrintIndustry_LigniteCoal
 https://datacommons.org/tools/statvar#sv=Annual_Consumption_Coal_PaperPulpPrintIndustry_LigniteCoal
-https://datacommons.org/browser/Count_CivicStructure_AgriculturalFacility
-https://datacommons.org/tools/statvar#sv=Count_CivicStructure_AgriculturalFacility
-https://datacommons.org/browser/Count_CivicStructure_TransportOrAdminFacility
-https://datacommons.org/tools/statvar#sv=Count_CivicStructure_TransportOrAdminFacility
-https://datacommons.org/browser/Count_CivicStructure_EducationFacility
-https://datacommons.org/tools/statvar#sv=Count_CivicStructure_EducationFacility
-https://datacommons.org/browser/Count_CivicStructure_MedicalFacility
-https://datacommons.org/tools/statvar#sv=Count_CivicStructure_MedicalFacility
 https://datacommons.org/browser/Count_Person_15OrMoreYears_Female_Illiterate_AsAFractionOf_Count_Person_15OrMoreYears_Female
 https://datacommons.org/tools/statvar#sv=Count_Person_15OrMoreYears_Female_Illiterate_AsAFractionOf_Count_Person_15OrMoreYears_Female
 https://datacommons.org/browser/Count_Person_15OrMoreYears_Illiterate_AsAFractionOf_Count_Person_15OrMoreYears
