@@ -1,0 +1,190 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Pull request verification for the four auto-pushed production/CI Dockerfiles:
+#   - build/web_server/Dockerfile (datacommons-website)
+#   - build/cdc_services/Dockerfile (datacommons-services)
+#   - build/website_cron_testing/Dockerfile (website-cron-testing)
+#   - tools/script_runner/Dockerfile (datacommons-script-runner)
+#
+# Detects which files changed in the PR and builds + smoke-tests only the
+# affected image(s) in parallel without pushing to Artifact Registry.
+
+substitutions:
+  _BASE_BRANCH: 'master'
+  _FORCE_ALL: 'false'
+
+steps:
+  - id: detect-changes
+    name: gcr.io/cloud-builders/git
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        touch /workspace/.docker_targets.env
+
+        if [[ "${_FORCE_ALL}" == "true" ]]; then
+          echo "_FORCE_ALL=true: enabling all four Dockerfile builds."
+          cat <<'EOF' > /workspace/.docker_targets.env
+        BUILD_WEB_SERVER=true
+        BUILD_CDC_SERVICES=true
+        BUILD_CRON_TESTING=true
+        BUILD_SCRIPT_RUNNER=true
+        EOF
+        else
+          base_branch="${BASE_BRANCH}"
+          if [[ -z "$$base_branch" ]]; then
+            base_branch="${_BASE_BRANCH}"
+          fi
+
+          if [[ -d .git ]]; then
+            git fetch --filter=blob:none --no-tags origin "$$base_branch" \
+              || git fetch --depth=200 --no-tags origin "$$base_branch" \
+              || true
+            changed="$(git diff --name-only "origin/$${base_branch}...HEAD" 2>/dev/null || true)"
+          else
+            changed=""
+          fi
+
+          if [[ -z "$$changed" ]]; then
+            echo "Could not compute git diff against origin/$${base_branch}; defaulting to web_server + cdc_services."
+            cat <<'EOF' > /workspace/.docker_targets.env
+        BUILD_WEB_SERVER=true
+        BUILD_CDC_SERVICES=true
+        EOF
+          else
+            echo "Changed files:"
+            echo "$$changed"
+
+            shared_web_regex='^(server/(pyproject\.toml|uv\.lock|requirements\.txt)$$|packages/(web-components|client)/package(-lock)?\.json$$|static/package(-lock)?\.json$$|web_app\.py$$)'
+
+            if echo "$$changed" | grep -qE '^build/ci/cloudbuild\.pr_docker\.yaml$$'; then
+              cat <<'EOF' > /workspace/.docker_targets.env
+        BUILD_WEB_SERVER=true
+        BUILD_CDC_SERVICES=true
+        BUILD_CRON_TESTING=true
+        BUILD_SCRIPT_RUNNER=true
+        EOF
+            else
+              if echo "$$changed" | grep -qE "^build/web_server/|$$shared_web_regex"; then
+                echo "BUILD_WEB_SERVER=true" >> /workspace/.docker_targets.env
+              fi
+              if echo "$$changed" | grep -qE "^(build/cdc_services/|mixer$$)|$$shared_web_regex"; then
+                echo "BUILD_CDC_SERVICES=true" >> /workspace/.docker_targets.env
+              fi
+              if echo "$$changed" | grep -qE '^build/website_cron_testing/|^server/(integration_tests/standalone/adversarial|webdriver/tests/standalone/sanity)\.py$$'; then
+                echo "BUILD_CRON_TESTING=true" >> /workspace/.docker_targets.env
+              fi
+              if echo "$$changed" | grep -qE '^(tools/script_runner/|mixer$$)'; then
+                echo "BUILD_SCRIPT_RUNNER=true" >> /workspace/.docker_targets.env
+              fi
+            fi
+          fi
+        fi
+
+        echo "Resolved Docker build targets:"
+        cat /workspace/.docker_targets.env
+
+        # Initialize the mixer submodule only when an image that embeds mixer/ is selected.
+        source /workspace/.docker_targets.env
+        if [[ "$${BUILD_CDC_SERVICES:-false}" == "true" || "$${BUILD_SCRIPT_RUNNER:-false}" == "true" ]]; then
+          if [[ -d .git ]]; then
+            echo "Initializing mixer submodule..."
+            git submodule update --init --depth 1 mixer
+          fi
+        fi
+    waitFor: ['-']
+
+  - id: build-and-smoke-web-server
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        source /workspace/.docker_targets.env
+        if [[ "$${BUILD_WEB_SERVER:-false}" != "true" ]]; then
+          echo "Skipping build/web_server/Dockerfile (no relevant changes)."
+          exit 0
+        fi
+        DOCKER_BUILDKIT=1 docker build -f build/web_server/Dockerfile \
+          -t pr-web-server .
+        docker run --rm -e FLASK_ENV=test -e GOOGLE_CLOUD_PROJECT=dummy \
+          --entrypoint /bin/bash pr-web-server -c \
+          'set -euo pipefail; gunicorn --version; test -d /workspace/server/dist; python3 -W ignore -c "import flask, google.genai, google.cloud.aiplatform, google.adk, server"'
+    waitFor: ['detect-changes']
+
+  - id: build-and-smoke-cdc-services
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        source /workspace/.docker_targets.env
+        if [[ "$${BUILD_CDC_SERVICES:-false}" != "true" ]]; then
+          echo "Skipping build/cdc_services/Dockerfile (no relevant changes)."
+          exit 0
+        fi
+        DOCKER_BUILDKIT=1 docker build -f build/cdc_services/Dockerfile \
+          --build-arg MIXER_HASH=pr \
+          --build-arg WEBSITE_HASH=pr \
+          -t pr-cdc-services .
+        docker run --rm -e FLASK_ENV=custom -e DC_API_KEY=test -e GOOGLE_CLOUD_PROJECT=dummy \
+          --entrypoint /bin/bash pr-cdc-services -c \
+          'set -euo pipefail; gunicorn --version; test -x /workspace/bin/mixer; test -d /workspace/server/dist; python3 -W ignore -c "import flask, google.genai, google.cloud.aiplatform, google.adk, server"'
+    waitFor: ['detect-changes']
+
+  - id: build-and-smoke-website-cron-testing
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        source /workspace/.docker_targets.env
+        if [[ "$${BUILD_CRON_TESTING:-false}" != "true" ]]; then
+          echo "Skipping build/website_cron_testing/Dockerfile (no relevant changes)."
+          exit 0
+        fi
+        DOCKER_BUILDKIT=1 docker build -f build/website_cron_testing/Dockerfile \
+          -t pr-website-cron-testing .
+        docker run --rm --entrypoint /bin/bash pr-website-cron-testing -c \
+          'set -euo pipefail; python3 -c "import absl, requests, selenium, webdriver_manager"; test -x /resources/run_website_cron_tests.sh'
+    waitFor: ['detect-changes']
+
+  - id: build-and-smoke-script-runner
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        source /workspace/.docker_targets.env
+        if [[ "$${BUILD_SCRIPT_RUNNER:-false}" != "true" ]]; then
+          echo "Skipping tools/script_runner/Dockerfile (no relevant changes)."
+          exit 0
+        fi
+        DOCKER_BUILDKIT=1 docker build -f tools/script_runner/Dockerfile \
+          -t pr-script-runner .
+        docker run --rm --entrypoint /bin/bash pr-script-runner -c \
+          'set -euo pipefail; yq --version; kubectl version --client; gcloud --version | head -n 1; test -d /workspace/mixer/deploy/helm_charts/envs'
+    waitFor: ['detect-changes']
+
+timeout: 2400s
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+  machineType: E2_HIGHCPU_32
