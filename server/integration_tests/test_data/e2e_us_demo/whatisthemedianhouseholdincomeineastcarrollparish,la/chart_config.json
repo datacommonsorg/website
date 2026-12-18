@@ -570,6 +570,7 @@
                     ],
                     "statVarKey": [
                       "Median_Income_Household_HouseholderRaceWhiteAlone_multiple_place_bar_block",
+                      "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone_multiple_place_bar_block",
                       "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone_multiple_place_bar_block",
                       "Median_Income_Household_HouseholderRaceHispanicOrLatino_multiple_place_bar_block",
                       "Median_Income_Household_HouseholderRaceTwoOrMoreRaces_multiple_place_bar_block",
@@ -590,9 +591,9 @@
                 "tiles": [
                   {
                     "statVarKey": [
-                      "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone"
+                      "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone"
                     ],
-                    "title": "Median Income of Black or African American Households in Cities of East Carroll Parish (${date})",
+                    "title": "Median Income of American Indian or Alaska Native Households in Cities of East Carroll Parish (${date})",
                     "type": "MAP"
                   }
                 ]
@@ -605,15 +606,15 @@
                       "showHighestLowest": true
                     },
                     "statVarKey": [
-                      "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone"
+                      "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone"
                     ],
-                    "title": "Median Income of Black or African American Households in Cities of East Carroll Parish (${date})",
+                    "title": "Median Income of American Indian or Alaska Native Households in Cities of East Carroll Parish (${date})",
                     "type": "RANKING"
                   }
                 ]
               }
             ],
-            "title": "Median Income of Black or African American Households in Cities of East Carroll Parish"
+            "title": "Median Income of American Indian or Alaska Native Households in Cities of East Carroll Parish"
           },
           {
             "columns": [
@@ -944,9 +945,13 @@
             "name": "Median Family Household Income",
             "statVar": "Median_Income_Household_FamilyHousehold"
           },
-          "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone": {
-            "name": "Median Income of Black or African American Households",
-            "statVar": "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone"
+          "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone": {
+            "name": "Median Income of American Indian or Alaska Native Households",
+            "statVar": "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone"
+          },
+          "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone_multiple_place_bar_block": {
+            "name": "Median Income of American Indian or Alaska Native Households",
+            "statVar": "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone"
           },
           "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone_multiple_place_bar_block": {
             "name": "Median Income of Black or African American Households",
@@ -1083,6 +1088,7 @@
       },
       "Median_Income_Household": {
         "householderRace": [
+          "Median_Income_Household_HouseholderRaceAmericanIndianOrAlaskaNativeAlone",
           "Median_Income_Household_HouseholderRaceBlackOrAfricanAmericanAlone",
           "Median_Income_Household_HouseholderRaceHispanicOrLatino",
           "Median_Income_Household_HouseholderRaceTwoOrMoreRaces",
