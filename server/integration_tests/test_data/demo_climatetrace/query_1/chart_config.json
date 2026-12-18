@@ -1357,13 +1357,6 @@
     "peerPlaces": [],
     "peerTopics": [
       {
-        "dcid": "dc/topic/Temperatures",
-        "name": "Temperature",
-        "types": [
-          "Topic"
-        ]
-      },
-      {
         "dcid": "dc/topic/NaturalDisasters",
         "name": "Natural Disasters",
         "types": [
