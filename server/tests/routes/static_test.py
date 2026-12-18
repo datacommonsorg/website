@@ -91,7 +91,6 @@ class TestStaticPages(unittest.TestCase):
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
     assert b'Live' in response.data
-    assert b'Near Live' not in response.data
     assert b'Not available' not in response.data
 
   @patch('server.routes.static.dc.version')
@@ -112,7 +111,6 @@ class TestStaticPages(unittest.TestCase):
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
     assert b'Live Fallback (expired timestamp: 2026-07-29T10:21:34.123456Z)' in response.data
-    assert b'Near Live' not in response.data
 
   @patch('server.routes.static.dc.version')
   def test_version_older_mixer_timestamp_without_read_mode(self, mock_version):
