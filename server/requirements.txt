@@ -19,7 +19,7 @@ google-auth==2.62.2
 google-auth-oauthlib==1.2.0
 google-api-core>=2.18.0,<3.0.0
 google-cloud-logging>=3.11.0,<4.0.0
-google-cloud-aiplatform==1.133.0
+google-cloud-aiplatform==1.165.1
 google-cloud-bigtable==2.32.0
 google-cloud-core==2.4.1
 google-cloud-discoveryengine==0.13.12

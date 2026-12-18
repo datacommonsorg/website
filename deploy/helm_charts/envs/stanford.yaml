@@ -26,6 +26,7 @@ namespace:
 website:
   flaskEnv: stanford
   replicas: 4
+  enableModel: false
   redis:
     enabled: true
     configFile: |
@@ -45,9 +46,6 @@ mixer:
 
 serviceAccount:
   name: website-ksa
-
-nl:
-  enabled: false
 
 serviceGroups:
   recon: null
