@@ -30,6 +30,14 @@ COPY mixer/deploy/helm_charts/envs /workspace/mixer/deploy/helm_charts/envs
 COPY mixer/esp/endpoints.yaml.tmpl /workspace/mixer/esp/endpoints.yaml.tmpl
 COPY build/ci/cloudbuild.update_nl_goldens.yaml /workspace/build/ci/cloudbuild.update_nl_goldens.yaml
 
-# Make all shell scripts executable.
-# This is more robust than chmod-ing individual files.
-RUN find /workspace/tools /workspace/scripts -type f -name "*.sh" -exec chmod +x {} +
+# Make all shell scripts executable and run as a non-root user.
+# Keeping /workspace readable and executable by all preserves compatibility with
+# GKE pod securityContext overrides (e.g., runAsUser: 65534).
+RUN find /workspace/tools /workspace/scripts -type f -name "*.sh" -exec chmod +x {} + && \
+    groupadd --gid 10001 appuser && \
+    useradd --uid 10001 --gid 10001 --create-home --home-dir /home/appuser --shell /bin/bash appuser && \
+    chmod -R go-w,a+rX /workspace
+
+ENV HOME=/home/appuser
+
+USER 10001:10001
