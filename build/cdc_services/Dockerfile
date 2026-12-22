@@ -102,13 +102,16 @@ RUN npm run-script build
 
 
 # #### Stage 4: Envoy binary. ####
-FROM --platform=linux/amd64 envoyproxy/envoy:v1.31.0 AS envoy
+FROM --platform=linux/amd64 envoyproxy/envoy:v1.40.2 AS envoy
 
 
 # #### Final stage: Runtime env. ####
 FROM --platform=linux/amd64 python:3.11.14-slim AS runner
 
 # Copy envoy binary.
+# TODO(b/599524082): Split datacommons-services into separate Cloud Run
+# multi-container sidecars (website, mixer, official envoyproxy/envoy) instead
+# of copying a raw Envoy binary that Artifact Analysis cannot scan.
 COPY --from=envoy /usr/local/bin/envoy /usr/local/bin/envoy
 
 # Apply security patches for OS base packages and install nginx
