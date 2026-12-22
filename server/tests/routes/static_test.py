@@ -75,10 +75,10 @@ class TestStaticPages(unittest.TestCase):
     assert b'Unavailable (Mixer request failed)' not in response.data
 
   @patch('server.routes.static.dc.version')
-  def test_version_near_live(self, mock_version):
-    # Test: /version renders Near Live status when Spanner is idle.
+  def test_version_live(self, mock_version):
+    # Test: /version renders Live status when Spanner is idle.
     # Situation: Mixer returns LIVE with no spannerStalenessTimestamp.
-    # Expectation: Spanner Read Status displays Near Live.
+    # Expectation: Spanner Read Status displays Live.
     mock_version.return_value = {
         'gitHash': 'mixer-hash',
         'spannerReadMode': 'LIVE',
@@ -90,14 +90,14 @@ class TestStaticPages(unittest.TestCase):
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
-    assert b'Near Live' in response.data
+    assert b'Live' in response.data
     assert b'Not available' not in response.data
 
   @patch('server.routes.static.dc.version')
   def test_version_expired_timestamp_fallback(self, mock_version):
-    # Test: /version renders Near Live Fallback with expired timestamp.
+    # Test: /version renders Live Fallback with expired timestamp.
     # Situation: Mixer returns EXPIRED_TIMESTAMP_LIVE_FALLBACK and the expired timestamp.
-    # Expectation: Spanner Read Status displays Near Live Fallback along with the expired timestamp.
+    # Expectation: Spanner Read Status displays Live Fallback along with the expired timestamp.
     mock_version.return_value = {
         'gitHash': 'mixer-hash',
         'spannerReadMode': 'EXPIRED_TIMESTAMP_LIVE_FALLBACK',
@@ -110,7 +110,7 @@ class TestStaticPages(unittest.TestCase):
     assert response.status_code == 200
     assert response.headers.get('Cache-Control') == 'no-store'
     assert b'Spanner Read Status:' in response.data
-    assert b'Near Live Fallback (expired timestamp: 2026-07-29T10:21:34.123456Z)' in response.data
+    assert b'Live Fallback (expired timestamp: 2026-07-29T10:21:34.123456Z)' in response.data
 
   @patch('server.routes.static.dc.version')
   def test_version_older_mixer_timestamp_without_read_mode(self, mock_version):
