@@ -9,6 +9,56 @@
               {
                 "tiles": [
                   {
+                    "description": "Revenue of Establishments With Payroll: Information in California",
+                    "statVarKey": [
+                      "ReceiptsOrRevenue_Establishment_NAICSInformation_WithPayroll"
+                    ],
+                    "title": "Revenue of Establishments With Payroll: Information in California",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Revenue of Establishments With Payroll: Information"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "ReceiptsOrRevenue_Establishment_NAICSInformation_WithPayroll"
+                    ],
+                    "title": "Revenue of Establishments With Payroll: Information in Counties of California (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "ReceiptsOrRevenue_Establishment_NAICSInformation_WithPayroll"
+                    ],
+                    "title": "Revenue of Establishments With Payroll: Information in Counties of California (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Revenue of Establishments With Payroll: Information in Counties of California"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
                     "statVarKey": [
                       "dc/xj2nk2bg60fg"
                     ],
@@ -251,6 +301,10 @@
           "Amount_EconomicActivity_GrossDomesticProduction_NAICSInformation_RealValue": {
             "name": "GDP of the Information Industry",
             "statVar": "Amount_EconomicActivity_GrossDomesticProduction_NAICSInformation_RealValue"
+          },
+          "ReceiptsOrRevenue_Establishment_NAICSInformation_WithPayroll": {
+            "name": "Revenue of Establishments with Payroll: Information",
+            "statVar": "ReceiptsOrRevenue_Establishment_NAICSInformation_WithPayroll"
           },
           "USStateQuarterlyIndustryGDP_NAICS_51": {
             "name": "Economic Activity: Nominal GDP Information",
@@ -666,8 +720,8 @@
     },
     "mainTopics": [
       {
-        "dcid": "dc/topic/IndividualIncomeByIndustry",
-        "name": "Individual Income by Industry",
+        "dcid": "dc/topic/IndustriesByRevenue",
+        "name": "Industries by Revenue",
         "types": [
           "Topic"
         ]
@@ -676,8 +730,8 @@
     "parentPlaces": [],
     "parentTopics": [
       {
-        "dcid": "dc/topic/Income",
-        "name": "Income",
+        "dcid": "dc/topic/EconomicActivity",
+        "name": "Economic Activity",
         "types": [
           "Topic"
         ]
@@ -1037,15 +1091,8 @@
     ],
     "peerTopics": [
       {
-        "dcid": "dc/topic/IndividualIncomeDistribution",
-        "name": "Individual Income Distribution",
-        "types": [
-          "Topic"
-        ]
-      },
-      {
-        "dcid": "dc/topic/HouseholdIncomeDistribution",
-        "name": "Household Income Distribution",
+        "dcid": "dc/topic/IndustriesByGDP",
+        "name": "Industries by GDP",
         "types": [
           "Topic"
         ]

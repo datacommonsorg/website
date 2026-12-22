@@ -142,8 +142,7 @@ function deploy_website() {
   --timeout 15m \
   --set website.image.tag="$WEBSITE_HASH" \
   --set website.githash="$WEBSITE_HASH" \
-  --set cronTesting.webApiRoot="$WEBSITE_SERVICE_URL" \
-  --set-file nl.catalog=deploy/nl/catalog.yaml
+  --set cronTesting.webApiRoot="$WEBSITE_SERVICE_URL"
 }
 
 cd $ROOT

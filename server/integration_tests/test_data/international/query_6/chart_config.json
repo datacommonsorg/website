@@ -787,13 +787,6 @@
         "types": [
           "Topic"
         ]
-      },
-      {
-        "dcid": "dc/topic/WetBulbEvent",
-        "name": "Wet Bulb Event",
-        "types": [
-          "Topic"
-        ]
       }
     ]
   },

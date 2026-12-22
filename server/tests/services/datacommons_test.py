@@ -28,6 +28,7 @@ from server.services.datacommons import get_basic_request_headers
 from server.services.datacommons import nl_search_vars
 from server.services.datacommons import nl_search_vars_in_parallel
 from server.services.datacommons import v2node_paginated
+from server.services.datacommons import version
 from shared.lib.constants import MIXER_RESPONSE_ID_FIELD
 from shared.lib.constants import MIXER_RESPONSE_ID_HEADER
 
@@ -575,3 +576,49 @@ class TestServiceDataCommonsHttpResponses(unittest.TestCase):
         self.assertEqual(first, expected)
         self.assertEqual(second, expected)
         self.assertEqual(mock_http.call_count, 1)
+
+
+class TestVersionCaching(unittest.TestCase):
+
+  def setUp(self):
+    self.app = Flask(__name__)
+    self.app.config["DC_API_KEY"] = "fake_key"
+    self.app_context = self.app.app_context()
+    self.app_context.push()
+
+  def tearDown(self):
+    self.app_context.pop()
+
+  @mock.patch("server.services.datacommons.requests.get")
+  @mock.patch("server.services.datacommons.get_health_check_urls")
+  def test_version_defaults_to_skip_cache_and_forwards_header(
+      self, mock_urls, mock_requests_get):
+    # Test: version() bypasses cache and forwards X-Skip-Cache by default.
+    # Situation: version() is called twice in a request context without X-Skip-Cache header.
+    # Expectation: requests.get is invoked on every call with X-Skip-Cache: true.
+    mock_urls.return_value = ["http://mixer/version"]
+    resp1 = mock.MagicMock(status_code=200, headers={})
+    resp1.json.return_value = {"gitHash": "hash-1"}
+    resp2 = mock.MagicMock(status_code=200, headers={})
+    resp2.json.return_value = {"gitHash": "hash-2"}
+    mock_requests_get.side_effect = [resp1, resp2]
+
+    with self.app.test_request_context():
+      self.assertEqual(version(), {"gitHash": "hash-1"})
+      self.assertEqual(version(), {"gitHash": "hash-2"})
+
+    self.assertEqual(mock_requests_get.call_count, 2)
+    for call in mock_requests_get.call_args_list:
+      self.assertEqual(call.kwargs["headers"].get("X-Skip-Cache"), "true")
+
+  @mock.patch("server.services.datacommons.get")
+  @mock.patch("server.services.datacommons.get_health_check_urls")
+  def test_version_skip_cache_false_uses_cached_get(self, mock_urls, mock_get):
+    # Test: version(skip_cache=False) delegates to cached get() for callers like bigtable.py.
+    # Situation: version() is called with skip_cache=False.
+    # Expectation: Delegates to memoized get(url).
+    mock_urls.return_value = ["http://mixer/version"]
+    mock_get.return_value = {"gitHash": "cached-hash"}
+
+    self.assertEqual(version(skip_cache=False), {"gitHash": "cached-hash"})
+    mock_get.assert_called_once_with("http://mixer/version")

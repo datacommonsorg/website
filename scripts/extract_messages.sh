@@ -30,10 +30,10 @@ npm run extract -- 'js/**/*.ts*' \
 
 cd ..
 
-python3 -m venv .venv
-source .venv/bin/activate
-pip3 install -r server/requirements.txt -q
-.venv/bin/pybabel extract -F server/babel-mapping.ini \
+source scripts/utils.sh
+assert_uv
+uv sync --project server --locked --no-default-groups --no-install-project -q
+uv run --project server --no-sync pybabel extract -F server/babel-mapping.ini \
   -o server/i18n/all.pot \
   -c "TRANSLATORS:" \
   -w 1000 \
@@ -44,21 +44,21 @@ pip3 install -r server/requirements.txt -q
   server/
 
 # All server message Id's must start with an all-caps, underscore-separated prefix e.g. CHART_TITLE-.
-python3 tools/i18n/chart_config_extractor.py
+uv run --project server --no-sync python3 tools/i18n/chart_config_extractor.py
 
 for LOCALE in $LOCALES;
 do
   for BUNDLE in 'stats_var_titles.json' 'stats_var_labels.json';
   do
     if [[ $LOCALE != 'en' ]]; then
-      python3 tools/i18n/add_fallback_messages.py $LOCALE $BUNDLE
+      uv run --project server --no-sync python3 tools/i18n/add_fallback_messages.py $LOCALE $BUNDLE
     fi
   done
 done
 
 for LOCALE in $LOCALES;
 do
-  .venv/bin/pybabel update \
+  uv run --project server --no-sync pybabel update \
     -i server/i18n/all.pot \
     -d server/i18n \
     -l $LOCALE \

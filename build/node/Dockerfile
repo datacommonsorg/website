@@ -12,11 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM node:24.24.0-slim
+FROM node:24.24.0-trixie-slim
 
-# Install curl.
-RUN apt-get -y update
-RUN apt-get -y install curl
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 # static
 COPY static/package.json /resources/static/package.json

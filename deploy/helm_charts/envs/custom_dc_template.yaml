@@ -26,6 +26,7 @@ website:
     project: "datcom-ci"
     tag:
   flaskEnv: custom
+  enableModel: false
 
 mixer:
   useBaseBigtable: false
@@ -50,8 +51,6 @@ serviceGroups:
     resources:
       memoryRequest: "8G"
       memoryLimit: "8G"
-nl:
-  enabled: false
 
 kgStoreConfig:
   customBigtableInfo: |

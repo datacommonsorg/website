@@ -340,36 +340,6 @@
                 "tiles": [
                   {
                     "statVarKey": [
-                      "Count_Person_SlumArea"
-                    ],
-                    "title": "Number of People Living in Slum Area in India",
-                    "type": "LINE"
-                  }
-                ]
-              },
-              {
-                "tiles": [
-                  {
-                    "description": "Number of People Living in Slum Area in India",
-                    "statVarKey": [
-                      "Count_Person_SlumArea"
-                    ],
-                    "title": "Number of People Living in Slum Area in India",
-                    "type": "HIGHLIGHT"
-                  }
-                ]
-              }
-            ],
-            "denom": "Count_Person",
-            "startWithDenom": true,
-            "title": "Number of People Living in Slum Area"
-          },
-          {
-            "columns": [
-              {
-                "tiles": [
-                  {
-                    "statVarKey": [
                       "Amount_EconomicActivity_GrossNationalIncome_PurchasingPowerParity_PerCapita"
                     ],
                     "title": "Gross National Income Based on Purchasing Power Parity Per Capita in India",
@@ -449,6 +419,35 @@
             ],
             "footnote": "Includes data from the following sources: eurostat; food waste index report / WESR; food waste index report 2021.",
             "title": "Food Waste Per Capita"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "GiniIndex_EconomicActivity"
+                    ],
+                    "title": "Gini Index of Economic Activity of a Population in India",
+                    "type": "LINE"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "description": "Gini Index of Economic Activity of a Population in India",
+                    "statVarKey": [
+                      "GiniIndex_EconomicActivity"
+                    ],
+                    "title": "Gini Index of Economic Activity of a Population in India",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "description": "Measures the extent to which the distribution of income (or, in some cases, consumption expenditure) among individuals or households within an economy deviates from a perfectly equal distribution.",
+            "title": "Gini Index of Economic Activity of a Population"
           }
         ],
         "statVarSpec": {
@@ -476,13 +475,13 @@
             "name": "Rural residents, Below Poverty Line",
             "statVar": "Count_Person_Rural_BelowPovertyLevelInThePast12Months"
           },
-          "Count_Person_SlumArea": {
-            "name": "Number of people living in slum area",
-            "statVar": "Count_Person_SlumArea"
-          },
           "Count_Person_Urban_BelowPovertyLevelInThePast12Months": {
             "name": "Urban residents, Below Poverty Line",
             "statVar": "Count_Person_Urban_BelowPovertyLevelInThePast12Months"
+          },
+          "GiniIndex_EconomicActivity": {
+            "name": "Gini Index of Economic Activity of a Population",
+            "statVar": "GiniIndex_EconomicActivity"
           },
           "sdg/AG_FOOD_WST_PC": {
             "name": "Food waste per capita",

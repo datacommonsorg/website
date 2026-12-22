@@ -27,7 +27,6 @@ website:
   flaskEnv: staging
   securityPolicy: "botcrawl-throttle"
   replicas: 6
-  enableModel: true
   redis:
     enabled: true
     authSecretName: "website-redis-auth"
@@ -46,25 +45,6 @@ ingress:
 
 serviceAccount:
   name: website-ksa
-
-nl:
-  enabled: true
-  image:
-    tag: ""
-  env:
-    default_indexes:
-      - base_uae_mem
-    enabled_indexes:
-      - base_uae_mem
-      - medium_ft
-      - sdg_ft
-      - undata_ft
-    vertex_ai_models:
-      uae-large-v1-model:
-        project_id: datcom-nl
-        location: us-central1
-        prediction_endpoint_id: "8435477397553283072"
-    enable_reranking: false
 
 svg:
   blocklistFile: ["dc/g/Uncategorized", "oecd/g/OECD"]

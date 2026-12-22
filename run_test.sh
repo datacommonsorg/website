@@ -23,8 +23,8 @@ set -e
 function setup_python {
   assert_uv
   uv venv .venv --allow-existing
-  echo "installing server/requirements.txt"
-  uv pip install -r server/requirements.txt -q
+  echo "installing server dependencies from server/pyproject.toml"
+  UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-default-groups --group test --no-install-project --inexact -q
   echo "installing torch_requirements.txt"
   uv pip install -r torch_requirements.txt -q --index-url https://download.pytorch.org/whl/cpu
   echo "installing nl_server/requirements.txt"
@@ -163,8 +163,8 @@ function run_lint_fix {
       # Run commands in a subshell to avoid changing the current directory.
       cd "$(dirname "$0")"
       assert_uv
-      uv run --project server --group lint yapf -r -i -p --style='{based_on_style: google, indent_width: 2}' server/ nl_server/ shared/ tools/ -e=*pb2.py -e=**/.venv/**
-      uv run --project server --group lint isort server/ nl_server/ shared/ tools/ --skip-glob='*pb2.py' --skip-glob='**/.venv/**' --profile=google
+      uv run --project server --locked --group lint yapf -r -i -p --style='{based_on_style: google, indent_width: 2}' server/ nl_server/ shared/ tools/ -e=*pb2.py -e=**/.venv/**
+      uv run --project server --locked --group lint isort server/ nl_server/ shared/ tools/ --skip-glob='*pb2.py' --skip-glob='**/.venv/**' --profile=google
     )
   }
 
@@ -228,8 +228,8 @@ function run_py_test {
   export FLASK_ENV=test
   export TOKENIZERS_PARALLELISM=false
   # Run website server tests
-  uv run --project server --group test python3 -m pytest -n auto server/tests/ -s ${@}
-  uv run --project server --group test python3 -m pytest -n auto shared/tests/ -s ${@}
+  uv run --project server --locked --group test python3 -m pytest -n auto server/tests/ -s ${@}
+  uv run --project server --locked --group test python3 -m pytest -n auto shared/tests/ -s ${@}
 
   (
     # Tests within tools/nl/embeddings
@@ -244,12 +244,12 @@ function run_py_test {
 
   # Check Python style
   echo -e "#### Checking Python style"
-  if ! uv run --project server --group lint yapf --recursive --diff --style='{based_on_style: google, indent_width: 2}' -p server/ nl_server/ tools/ -e=*pb2.py -e=**/.venv/**; then
+  if ! uv run --project server --locked --group lint yapf --recursive --diff --style='{based_on_style: google, indent_width: 2}' -p server/ nl_server/ tools/ -e=*pb2.py -e=**/.venv/**; then
     log_error "Fix Python lint errors by running ./run_test.sh -f"
     exit 1
   fi
 
-  if ! uv run --project server --group lint isort server/ nl_server/ shared/ tools/ -c --skip-glob='*pb2.py' --skip-glob='**/.venv/**' --profile google; then
+  if ! uv run --project server --locked --group lint isort server/ nl_server/ shared/ tools/ -c --skip-glob='*pb2.py' --skip-glob='**/.venv/**' --profile google; then
     log_error "Fix Python import sort orders by running ./run_test.sh -f"
     exit 1
   fi
@@ -279,11 +279,11 @@ function run_webdriver_test {
   fi
   start_servers
   if [[ "$FLAKE_FINDER" == "true" ]]; then
-    uv run --project server --group test python3 -m pytest -n auto server/webdriver/tests/ "${pytest_args[@]}"
+    uv run --project server --locked --group test python3 -m pytest -n auto server/webdriver/tests/ "${pytest_args[@]}"
 
   else
     # TODO: Stop using reruns once tests are deflaked.
-    uv run --project server --group test python3 -m pytest -n auto --reruns 2 server/webdriver/tests/ "${pytest_args[@]}"
+    uv run --project server --locked --group test python3 -m pytest -n auto --reruns 2 server/webdriver/tests/ "${pytest_args[@]}"
   fi
   stop_servers
 }
@@ -324,7 +324,7 @@ function run_cdc_webdriver_test {
     fi
   done
 
-  uv run --project server --group test python3 -m pytest -n auto $rerun_options server/webdriver/cdc_tests/ "${pytest_args[@]}"
+  uv run --project server --locked --group test python3 -m pytest -n auto $rerun_options server/webdriver/cdc_tests/ "${pytest_args[@]}"
 
 
   stop_servers
@@ -345,7 +345,7 @@ function run_integration_test {
   export TEST_MODE=test
 
   start_servers
-  uv run --project server --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/$1 ${@:2}
+  uv run --project server --locked --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/$1 ${@:2}
   stop_servers
 }
 
@@ -364,8 +364,8 @@ function update_integration_test_golden {
   echo "Using ENV_PREFIX=$ENV_PREFIX"
   start_servers
   # Should update topic cache first as it's used by the following tests.
-  uv run --project server --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/topic_cache
-  uv run --project server --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/ ${@}
+  uv run --project server --locked --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/topic_cache
+  uv run --project server --locked --group test python3 -m pytest -vv -n auto --reruns 2 server/integration_tests/ ${@}
   stop_servers
 }
 

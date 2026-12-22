@@ -50,26 +50,22 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/mixer cmd/main.go
 
 
 # #### Stage 2: Build python server (website). ####
+FROM --platform=linux/amd64 ghcr.io/astral-sh/uv:0.13.7 AS uv
+
 FROM --platform=linux/amd64 python:3.11.14-slim as py-servers
 
-ARG PIP_DISABLE_PIP_VERSION_CHECK=1
-ARG PIP_NO_CACHE_DIR=1
+COPY --from=uv /uv /bin/uv
 
 WORKDIR /workspace
 
-# Install git which is needed to install web server requirements
-RUN apt-get update && apt-get -y upgrade && apt-get install -y git
+# Copy locked Python dependency definitions first for Docker layer caching.
+COPY server/pyproject.toml server/uv.lock ./server/
 
-# Copy requirements.
-COPY server/requirements.txt ./server/requirements.txt
-
-# Create a virtual env, install requirements, and strip packaging tools that are
-# not used at runtime so they cannot accumulate vulnerabilities in cached layers.
-RUN python -m venv ./venv
-ENV PATH="/workspace/venv/bin:$PATH"
-RUN pip3 install --no-cache-dir --upgrade pip setuptools \
-    && pip3 install --no-cache-dir -r /workspace/server/requirements.txt \
-    && python -m pip uninstall -y pip setuptools wheel
+# Install locked runtime dependencies into /workspace/venv without
+# dev/lint/test groups or packaging tools (pip, setuptools, wheel).
+ENV UV_PROJECT_ENVIRONMENT=/workspace/venv \
+    UV_PYTHON_DOWNLOADS=never
+RUN uv sync --project server --locked --no-default-groups --no-install-project --no-cache
 
 # Copy website app script.
 COPY web_app.py ./web_app.py

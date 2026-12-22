@@ -14,18 +14,17 @@
 
 steps:
   - id: setup_python
-    name: python:3.11.3
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
       - |
-        pip install uv
-        ./run_test.sh --setup_python
+        uv sync --project server --locked --no-default-groups --group test --no-install-project
         exit 0
 
   # Run Website sanity
   - id: website_sanity
-    name: gcr.io/datcom-ci/webdriver-chrome:2025-01-15
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
@@ -37,7 +36,7 @@ steps:
 
   # Run Website adversarial
   - id: website_adversarial
-    name: gcr.io/datcom-ci/webdriver-chrome:2025-01-15
+    name: gcr.io/datcom-ci/webdriver-chrome:latest
     entrypoint: /bin/bash
     args:
       - -c
