@@ -73,9 +73,6 @@ COPY web_app.py ./web_app.py
 COPY server/. ./server/
 # Copy the shared module.
 COPY shared/. ./shared/
-# Normalize permissions here (not in final stage) so host umask (e.g. 0027)
-# cannot block non-root reads without duplicating /workspace/venv in a new layer.
-RUN chmod -R go-w,a+rX /workspace/web_app.py /workspace/server /workspace/shared
 
 
 # #### Stage 3: Build static website assets. ####
@@ -176,9 +173,9 @@ COPY build/cdc_services/update_dcp_flags.py .
 # update_dcp_flags.py writes feature flag configs at container startup, and
 # Flask may write to /workspace/.cache when FileSystemCache is used.
 RUN chmod 0755 run.sh \
-    && chmod 0644 nginx.conf update_dcp_flags.py \
     && groupadd --gid 10001 appuser \
-    && useradd --uid 10001 --gid 10001 -M -d /tmp -s /usr/sbin/nologin appuser \
+    && useradd --uid 10001 --gid 10001 --no-log-init -M -d /tmp -s /usr/sbin/nologin appuser \
+    && find /workspace ! -type l \( -perm /022 -o ! -perm -444 -o \( -type d ! -perm -111 \) -o \( -perm /111 ! -perm -111 \) \) -exec chmod go-w,a+rX {} + \
     && mkdir -p /workspace/.cache \
     && chown -R 10001:10001 \
         /workspace/deploy/featureflags \
