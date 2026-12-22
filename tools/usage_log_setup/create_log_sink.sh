@@ -1,48 +1,90 @@
-# # Load constants
-source ./usage_log_setup/.env
+#!/bin/bash
+set -euo pipefail
 
-# The destination BigQuery table for the log sink
-DESTINATION="bigquery.googleapis.com/projects/${DESTINATION_PROJECT_ID}/datasets/${DESTINATION_DATASET}/tables/${DESTINATION_TABLE}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${SCRIPT_DIR}/.env"
 
-# Create the destination dataset if it doesn't exist
+usage() {
+  echo "Usage: $0 [--env <path>]" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*)
+      ENV_FILE="${1#--env=}"
+      if [[ -z "${ENV_FILE}" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown argument: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! -f "${ENV_FILE}" ]]; then
+  echo "Error: env file not found: ${ENV_FILE}" >&2
+  exit 1
+fi
+
+if [[ "${ENV_FILE}" != */* ]]; then
+  ENV_FILE="./${ENV_FILE}"
+fi
+
+# Load configuration from the selected env file (defaults to .env alongside this script).
+source "${ENV_FILE}"
+
+# Cloud Logging BigQuery sink destinations target the dataset; Cloud Logging creates
+# partitioned tables (such as `stdout`) inside the dataset automatically.
+DESTINATION="bigquery.googleapis.com/projects/${DESTINATION_PROJECT_ID}/datasets/${DESTINATION_DATASET}"
+
+# Create the destination dataset if it does not exist.
 # Docs: https://cloud.google.com/bigquery/docs/datasets#bq
-# The destination dataset must exist before creating the sink.
 if bq show --format=prettyjson "${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}" > /dev/null 2>&1; then
     echo "Dataset ${DESTINATION_DATASET} already exists in project ${DESTINATION_PROJECT_ID}. Continuing..."
 else
     echo "Dataset ${DESTINATION_DATASET} not found. Creating dataset..."
-    # We don't manually define a table, because the logger will automatically create it with a schema based on the logs injested.
-    bq --location=US mk \
+    bq --location="${LOCATION}" mk \
         --dataset \
         --description="${DATASET_DESCRIPTION}" \
-        ${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}
+        "${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}"
     echo "Created dataset ${DESTINATION_DATASET} in project ${DESTINATION_PROJECT_ID}."
 fi
 
-# Confirm that the destination table does NOT exist, because this will be created automatically by the log sink.
-# We want it to automatic so that the schema is inferred from the logs -- manually specifying the complex schema is error-prone.
+# Confirm that the destination table does not already exist so Cloud Logging can infer its schema.
 if bq show --format=prettyjson "${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}.${DESTINATION_TABLE}" > /dev/null 2>&1; then
-    echo "Table ${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}.${DESTINATION_TABLE} already exists. Please choose a destination dataset where the ${DESTINATION_TABLE} table does not already exist." \
-        "The log router will create this table automatically and determine the new table's schema."
+    echo "Table ${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}.${DESTINATION_TABLE} already exists. Please choose a destination dataset where ${DESTINATION_TABLE} does not already exist, so the log router can create it and infer its schema."
     exit 1
 fi
 
-# Create the logging sink for each project in LOG_SOURCE_PROJECT_IDS
-# This is configured to process multiple projects' logs to the same destination table.
-for project_id in $LOG_SOURCE_PROJECT_IDS; do
+# Create the logging sink for each project in LOG_SOURCE_PROJECT_IDS.
+for project_id in ${LOG_SOURCE_PROJECT_IDS}; do
     echo "Creating sink for project: ${project_id}"
-    
+
     # Check if sink already exists and skip if so.
     if gcloud logging sinks list --filter="name=${SINK_NAME}" --project="${project_id}" --format="value(name)" | grep -q "."; then
         echo "Sink ${SINK_NAME} already exists in project ${project_id}. Skipping..."
         continue
     fi
 
-    # Create the logging sink
-    # destination: a BigQuery table, e.g. bigquery.googleapis.com/projects/<PROJECT_ID>/datasets/<DATASET_NAME>
-    # log_filter: an attribute unique to the usage logs – should be a unique message like “usage_log_data”.
-    # use-partitioned-tables: tables grouped by day, which reduces storage costs.
-    # project: your GCP project ID for the project where the logs are coming from.
     gcloud logging sinks create \
         "${SINK_NAME}" \
         "${DESTINATION}" \
@@ -51,26 +93,23 @@ for project_id in $LOG_SOURCE_PROJECT_IDS; do
         --use-partitioned-tables \
         --project="${project_id}"
 
-    echo "Created sink ${SINK_NAME} in project ${project_id} that routes logs to ${DESTINATION}"
+    echo "Created sink ${SINK_NAME} in project ${project_id} routing logs to ${DESTINATION}"
 
-    # After creating the log sink, it won't automatically have write access to the dataset
-    # We can manually grant it permission here.
-    # If this doesn't work, try using the console to manually set permissions, and if you
-    # run into access issues there, ask someone with Data Owner status on the dataset 
-    # TODO: lucysking has intern status and that's blocking permissions here. Not 
-    # totally clear exactly which roles will and will not have access to this. 
-    # There might also be a better command that can streamline this but I can't test it
-
-    # Log sink's service account
+    # Grant the sink's writer identity BigQuery Data Editor on the destination dataset.
+    # `writerIdentity` already includes the `serviceAccount:` prefix in current gcloud versions.
     WRITER_IDENTITY=$(gcloud logging sinks describe "${SINK_NAME}" --format='value(writerIdentity)' --project="${project_id}")
+    if [[ "${WRITER_IDENTITY}" != serviceAccount:* ]]; then
+        WRITER_IDENTITY="serviceAccount:${WRITER_IDENTITY}"
+    fi
 
-    # Grant write permission to the sink's service account
-    bq add-iam-policy-binding \
-        --role roles/bigquery.dataEditor \
-        --member "serviceAccount:${WRITER_IDENTITY}" \
-        "${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}"
-    
-    echo "Granted write permission to the sink's service account for project ${project_id}"
+    # Use BigQuery DCL because `bq add-iam-policy-binding` does not support datasets without allowlisting (tables, views, and models only).
+    bq query \
+        --project_id="${DESTINATION_PROJECT_ID}" \
+        --location="${LOCATION}" \
+        --nouse_legacy_sql \
+        "GRANT \`roles/bigquery.dataEditor\` ON SCHEMA \`${DESTINATION_PROJECT_ID}.${DESTINATION_DATASET}\` TO \"${WRITER_IDENTITY}\";"
+
+    echo "Granted write permission (${WRITER_IDENTITY}) for project ${project_id}"
 done
-echo "--- Finished creating all log sinks ---" 
 
+echo "--- Finished creating all log sinks ---"
