@@ -73,6 +73,9 @@ COPY web_app.py ./web_app.py
 COPY server/. ./server/
 # Copy the shared module.
 COPY shared/. ./shared/
+# Normalize permissions here (not in final stage) so host umask (e.g. 0027)
+# cannot block non-root reads without duplicating /workspace/venv in a new layer.
+RUN chmod -R go-w,a+rX /workspace/web_app.py /workspace/server /workspace/shared
 
 
 # #### Stage 3: Build static website assets. ####
@@ -172,11 +175,11 @@ COPY build/cdc_services/update_dcp_flags.py .
 # Make script executable and configure non-root runtime user.
 # update_dcp_flags.py writes feature flag configs at container startup, and
 # Flask may write to /workspace/.cache when FileSystemCache is used.
-RUN chmod +x run.sh \
+RUN chmod 0755 run.sh \
+    && chmod 0644 nginx.conf update_dcp_flags.py \
     && groupadd --gid 10001 appuser \
-    && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/appuser --shell /bin/bash appuser \
+    && useradd --uid 10001 --gid 10001 -M -d /tmp -s /usr/sbin/nologin appuser \
     && mkdir -p /workspace/.cache \
-    && chmod -R go-w,a+rX /workspace \
     && chown -R 10001:10001 \
         /workspace/deploy/featureflags \
         /workspace/server/config/feature_flag_configs \
@@ -187,7 +190,7 @@ RUN chmod +x run.sh \
 # Add virtual env to the path.
 ENV PATH="/workspace/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
-    HOME=/home/appuser
+    HOME=/tmp
 
 USER 10001:10001
 
