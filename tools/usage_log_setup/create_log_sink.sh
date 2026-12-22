@@ -2,8 +2,55 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Load configuration from .env alongside this script.
-source "${SCRIPT_DIR}/.env"
+ENV_FILE="${SCRIPT_DIR}/.env"
+
+usage() {
+  echo "Usage: $0 [--env <path>]" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*)
+      ENV_FILE="${1#--env=}"
+      if [[ -z "${ENV_FILE}" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown argument: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! -f "${ENV_FILE}" ]]; then
+  echo "Error: env file not found: ${ENV_FILE}" >&2
+  exit 1
+fi
+
+if [[ "${ENV_FILE}" != */* ]]; then
+  ENV_FILE="./${ENV_FILE}"
+fi
+
+# Load configuration from the selected env file (defaults to .env alongside this script).
+source "${ENV_FILE}"
 
 # Cloud Logging BigQuery sink destinations target the dataset; Cloud Logging creates
 # partitioned tables (such as `stdout`) inside the dataset automatically.
@@ -55,6 +102,7 @@ for project_id in ${LOG_SOURCE_PROJECT_IDS}; do
         WRITER_IDENTITY="serviceAccount:${WRITER_IDENTITY}"
     fi
 
+    # Use BigQuery DCL because `bq add-iam-policy-binding` does not support datasets without allowlisting (tables, views, and models only).
     bq query \
         --project_id="${DESTINATION_PROJECT_ID}" \
         --location="${LOCATION}" \

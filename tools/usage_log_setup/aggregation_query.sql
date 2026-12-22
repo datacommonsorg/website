@@ -1,9 +1,9 @@
 -- Usage logs daily aggregation, v3.
--- Summarizes one America/New_York calendar day of Mixer v2/observation usage logs
+-- Summarizes one America/Los_Angeles calendar day of Mixer v2/observation usage logs
 -- and website cache-hit logs into `daily_logs`.
 --
 -- Design highlights:
---   * Bounded window: one exact America/New_York calendar day derived from @run_time,
+--   * Bounded window: one exact America/Los_Angeles calendar day derived from @run_time,
 --     with constant timestamp partition filters on both stdout and stderr and a 7-day
 --     lookback on stdout so cache hits on older Mixer responses are attributed.
 --   * Row bucketing: splits `stat_vars` into <= 10,000 entries per row so busy days
@@ -12,12 +12,14 @@
 --   * Provenance enrichment: joins `datcom-store.dc_kg_latest.Provenance` by
 --     `provenance_id` (Spanner) with an `import_name` fallback (Bigtable), and projects
 --     all 9 `facet_detail` fields in exact `daily_logs` column order.
+--   * Schema compatibility: reads optional Spanner-omitted fields (`place_types` and
+--     `import_name`) via TO_JSON so fresh Spanner-only tables compile cleanly.
 --   * Idempotent writes: DELETEs the target window (preserving legacy v1 rows before
 --     2025-11-22 05:00:10 UTC) and INSERTs `new_rows` without an explicit transaction.
 
-DECLARE window_end_date DATE DEFAULT DATE(@run_time, "America/New_York");
-DECLARE window_end TIMESTAMP DEFAULT TIMESTAMP(window_end_date, "America/New_York");
-DECLARE window_start TIMESTAMP DEFAULT TIMESTAMP(DATE_SUB(window_end_date, INTERVAL 1 DAY), "America/New_York");
+DECLARE window_end_date DATE DEFAULT DATE(@run_time, "America/Los_Angeles");
+DECLARE window_end TIMESTAMP DEFAULT TIMESTAMP(window_end_date, "America/Los_Angeles");
+DECLARE window_start TIMESTAMP DEFAULT TIMESTAMP(DATE_SUB(window_end_date, INTERVAL 1 DAY), "America/Los_Angeles");
 DECLARE lookback_start TIMESTAMP DEFAULT TIMESTAMP_SUB(window_start, INTERVAL 7 DAY);
 DECLARE max_stat_vars_per_row INT64 DEFAULT 10000;
 
@@ -70,6 +72,8 @@ CREATE TEMP TABLE new_rows AS
 
     -- Normalizes feature once up front so empty/NULL surface and explicit 'public-api'
     -- always aggregate together rather than fragmenting across rows.
+    -- Reads optional `place_types` via TO_JSON (excluding `stat_vars`) so fresh Spanner-only
+    -- stdout tables without an inferred `place_types` column still compile cleanly.
     SourceWithID_Temp AS (
       SELECT
         T_Base.num_fetches_to_replicate AS cache_count,
@@ -79,7 +83,10 @@ CREATE TEMP TABLE new_rows AS
         ) AS feature,
         T_Base.jsonPayload.usage_log.query_type AS query_type,
         T_Base.jsonPayload.usage_log.stat_vars AS stat_vars,
-        T_Base.jsonPayload.usage_log.place_types AS place_types,
+        JSON_VALUE_ARRAY(
+          TO_JSON((SELECT AS STRUCT T_Base.jsonPayload.usage_log.* EXCEPT (stat_vars))),
+          '$.place_types'
+        ) AS place_types,
         T_Base.timestamp
       FROM
         SourceWithCounts AS T_Base
@@ -100,7 +107,7 @@ CREATE TEMP TABLE new_rows AS
             facet.facet.provenance_url AS provenance_url,
             facet.facet.measurement_method AS measurement_method,
             COALESCE(
-              NULLIF(facet.facet.import_name, ''),
+              NULLIF(JSON_VALUE(TO_JSON(facet.facet), '$.import_name'), ''),
               prov_by_id.name,
               prov_by_name.name,
               REGEXP_REPLACE(NULLIF(facet.facet.provenance_id, ''), '^dc/base/', '')
@@ -118,11 +125,11 @@ CREATE TEMP TABLE new_rows AS
           ) AS facet_detail,
           COALESCE(
             SAFE.PARSE_DATE('%Y', facet.earliest),
-            DATE(window_start, "America/New_York")
+            DATE(window_start, "America/Los_Angeles")
           ) AS earliest,
           COALESCE(
             SAFE.PARSE_DATE('%Y', facet.latest),
-            DATE(window_start, "America/New_York")
+            DATE(window_start, "America/Los_Angeles")
           ) AS latest,
           CAST(COALESCE(facet.num_series, 0) AS FLOAT64) AS num_series
         ) AS facet
@@ -137,7 +144,7 @@ CREATE TEMP TABLE new_rows AS
       LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_id
         ON prov_by_id.id = NULLIF(facet.facet.provenance_id, '')
       LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_name
-        ON prov_by_name.name = NULLIF(facet.facet.import_name, '')
+        ON prov_by_name.name = NULLIF(JSON_VALUE(TO_JSON(facet.facet), '$.import_name'), '')
       LEFT JOIN `datcom-store.dc_kg_latest.Source` AS src
         ON src.id = COALESCE(prov_by_id.source, prov_by_name.source)
     ),
@@ -414,7 +421,7 @@ CREATE TEMP TABLE new_rows AS
     window_start AS timestamp,
     CAST(
       CASE
-        WHEN EXTRACT(DAYOFWEEK FROM DATE(window_start, "America/New_York")) IN (1, 7) THEN 1
+        WHEN EXTRACT(DAYOFWEEK FROM DATE(window_start, "America/Los_Angeles")) IN (1, 7) THEN 1
         ELSE 0
       END
       AS NUMERIC
@@ -436,7 +443,7 @@ WHERE
   timestamp >= window_start
   AND timestamp < window_end
   -- Never delete legacy v1 rows (last v1 window ended 2025-11-22 ~05:00:10 UTC; its rows have
-  -- timestamps up to 05:00:09, which fall inside the v2+ window for 2025-11-22 ET).
+  -- timestamps up to 05:00:09, which fall inside the 2025-11-21 America/Los_Angeles window).
   AND timestamp > TIMESTAMP '2025-11-22 05:00:10 UTC';
 
 INSERT INTO `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{AGGREGATION_TABLE}}`

@@ -2,8 +2,60 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Load configuration from .env alongside this script.
-source "${SCRIPT_DIR}/.env"
+ENV_FILE="${SCRIPT_DIR}/.env"
+PRINT_QUERY=false
+
+usage() {
+  echo "Usage: $0 [--env <path>] [--print-query]" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*)
+      ENV_FILE="${1#--env=}"
+      if [[ -z "${ENV_FILE}" ]]; then
+        echo "Error: --env requires a file path." >&2
+        usage
+        exit 1
+      fi
+      shift
+      ;;
+    --print-query)
+      PRINT_QUERY=true
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown argument: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! -f "${ENV_FILE}" ]]; then
+  echo "Error: env file not found: ${ENV_FILE}" >&2
+  exit 1
+fi
+
+if [[ "${ENV_FILE}" != */* ]]; then
+  ENV_FILE="./${ENV_FILE}"
+fi
+
+# Load configuration from the selected env file (defaults to .env alongside this script).
+source "${ENV_FILE}"
 
 SQL_FILE="${SCRIPT_DIR}/aggregation_query.sql"
 
@@ -20,7 +72,7 @@ render_query() {
 
 # Support `--print-query` so operators can inspect or pass the rendered SQL directly
 # to `bq update --transfer_config` without creating a duplicate scheduled query.
-if [[ "${1:-}" == "--print-query" ]]; then
+if [[ "${PRINT_QUERY}" == true ]]; then
   render_query
   exit 0
 fi
@@ -43,8 +95,8 @@ fi
 
 echo "Source table ${TABLE_ID} exists and contains ${NUM_ROWS} rows. Proceeding..."
 
-# Create the aggregation table with the exact `daily_logs` schema if it does not exist yet.
-# The scheduled query script manages idempotent DELETE + INSERT directly (no DTS destination table).
+# BigQuery DTS cannot auto-create the destination table for multi-statement DELETE + INSERT
+# scripts, so create it explicitly with the full `daily_logs` schema on first setup.
 if ! bq show --format=prettyjson "${AGGREGATION_TABLE_ID}" > /dev/null 2>&1; then
   echo "Creating aggregation table ${AGGREGATION_TABLE_ID}..."
   bq query \
