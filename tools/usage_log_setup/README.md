@@ -1,47 +1,66 @@
 # Usage Logger Setup
 
-These usage logs track what calls are made to mixer and can be used to understand which data sources are most important to viewers.
+Usage logs track calls made to Mixer's `v2/observation` endpoint and cached responses served by the website so we can measure which datasets and statistical variables are used across surfaces.
 
-Ultimately, these logs are ingested by GCP Cloud Logging and are stored in a BigQuery table for easy, long-term access. This setup script uses a GCP Cloud Logging router and BigQuery to route logs written to `stdout` into a BigQuery table. A once-daily BQ Scheduled Query then queries this table to write daily aggregations to a second BigQuery table, which can significantly reduce GCP storage costs over time and better serves the logs' purpose of long-term usage analysis.
+GCP Cloud Logging ingests structured logs written to `stdout` (Mixer) and `stderr` (website cache) and routes them into partitioned BigQuery tables. A daily BigQuery scheduled query summarizes one `America/Los_Angeles` calendar day of logs into `daily_logs`, which backs the provenance usage dashboard.
 
-The setup process is divided into two scripts because BigQuery can take a minute to begin processing logs after a log router is set up in Cloud Logging, and the table must contain some logs to configure the scheduled query. Follow the steps below to configure the usage logger and run the scripts.
+Before running the scripts, install and configure the [BigQuery CLI (`bq`)](https://cloud.google.com/bigquery/docs/quickstarts/load-data-bq), the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install), and `jq`.
 
-Before running the script, follow these instructions to set up the [BigQuery command line tool](https://docs.cloud.google.com/bigquery/docs/quickstarts/load-data-bq) and the [`gcloud` command line tool](https://docs.cloud.google.com/sdk/docs/install).
+## Environment Configs and Architecture
 
----
+By default, both scripts load `.env`, which points at autopush (`datcom-mixer-autopush`, fed by `datcom-website-autopush`) so copy-pasted commands never touch production by accident. Pass `--env tools/usage_log_setup/.env.prod` to target production (`datcom-store`) explicitly, or pass a custom `--env <path>` for a dev or custom Data Commons environment.
 
-### Setup Steps
+* **Raw Mixer logs:** Log sinks filter on `jsonPayload.usage_log:*` and route to `<DESTINATION_PROJECT_ID>.usage_logs.stdout` (`datcom-website-autopush` / `datcom-mixer-autopush` -> `datcom-mixer-autopush` in `.env`; `datcom-website-prod` / `datcom-mixer` -> `datcom-store` in `.env.prod`).
+* **Raw website cache logs:** A log sink filters on `jsonPayload.mixer_response_ids:*` and routes to `<DESTINATION_PROJECT_ID>.website_cache_usage_logs.stderr`.
+* **Retention and partition filters:** Production raw tables keep 62 days of partitioned data (30 days in autopush) and enforce `require_partition_filter = true`. `daily_logs` is kept indefinitely.
+* **Scheduled aggregation:** Runs daily at `08:00 UTC` (midnight PST / 1:00 AM PDT). In production (`.env.prod`), `aggregate-usage-logs` runs as the dedicated keyless service account `usage-logs-aggregator@datcom-store.iam.gserviceaccount.com` (never a personal user credential or the App Engine default service account).
+* **Window and idempotency:** Each run processes one exact `America/Los_Angeles` calendar day derived from `@run_time` (with a 7-day lookback on `stdout` to attribute website cache hits) and deletes then re-inserts that day's rows without an explicit transaction.
+* **Row bucketing (100 MB row limit):** Busy days can touch more than 100,000 distinct StatVars for a single feature, exceeding BigQuery's 100 MB per-row limit if packed into one row. `aggregation_query.sql` buckets `stat_vars` at 10,000 entries per row, shares the same `window_start` timestamp across all buckets for that day, and writes top-level `num_queries` on bucket 0 only (`0` on overflow buckets) so the `daily_logs` schema and downstream `SUM` semantics stay unchanged.
+* **Provenance resolution:** Joins `datcom-store.dc_kg_latest.Provenance` by `provenance_id` (populated by Spanner) with an `import_name` fallback (populated by legacy Bigtable logs), then joins `datcom-store.dc_kg_latest.Source` to populate `facet_detail.provenance_name`. Optional Spanner-omitted fields (`place_types`, `import_name`) are read via `TO_JSON` so fresh Spanner-only tables compile cleanly.
 
-### 1. Have [structured logs](https://docs.cloud.google.com/logging/docs/structured-logging) going to `stdout` from Mixer. These should be visible when running Mixer locally and are written from the existing [`usagelogger`](https://github.com/datacommonsorg/mixer/blob/master/internal/log/usagelogger.go).
+## Setup Steps (New Environment)
 
-GCP Cloud Logging automatically picks up structured logs written to `stdout`. This is true for [Cloud Run jobs](https://cloud.google.com/run/docs/logging) as well as [GKE deployments](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs). Check in the "Logging" page in the GCP console of your project to confirm that your logs are reaching GCP.
+1. **Emit structured usage logs from Mixer:** Ensure Mixer runs with `--write_usage_logs=true` so [`usagelogger.go`](https://github.com/datacommonsorg/mixer/blob/master/internal/log/usagelogger.go) emits `jsonPayload.usage_log` entries to `stdout`.
+2. **Select or customize an env file:** `.env` targets autopush safely by default. For production, pass `--env tools/usage_log_setup/.env.prod`. For custom Data Commons deployments, copy `.env` to a new file and set your own `DESTINATION_PROJECT_ID`, `LOG_SOURCE_PROJECT_IDS`, and `SERVICE_ACCOUNT_NAME`.
+3. **Create Cloud Logging sinks:** Run `./tools/usage_log_setup/create_log_sink.sh` (add `--env <path>` to target another environment). This creates the BigQuery destination dataset if needed, configures partitioned BigQuery log sinks for each project in `LOG_SOURCE_PROJECT_IDS`, and grants each sink's writer identity `roles/bigquery.dataEditor` on the dataset via BigQuery DCL.
+4. **Wait for raw logs and configure retention:** Wait a few minutes until `stdout` appears with rows, then enforce partition expiration and partition filtering on raw tables:
 
-### 2. Define the GCP projects, datasets, and data tables where you plan to store your logs in `.env`.
-
-Your logs will be stored in a BigQuery table of your choosing that can be in either the same GCP project as your logs or a different one. In the second case, you'll configure a log router to route from your first project into a separate `DESTINATION_PROJECT` for the project where you plan to set up BigQuery.
-
-You'll define these project IDs, datasets, and dataset tables in `.env` and they'll be picked up by the scripts below. You also have the option to specify descriptions for these tables and names for the router that will appear on the GCP console.
-
-### 3. Configure [log sinks](https://cloud.google.com/sdk/gcloud/reference/logging/sinks/create) to route logs from Cloud Logging to a BigQuery table by running `create_log_sink.sh`.
-
-This script generates a BigQuery dataset in the GCP project where you plan to store your logs. Then, we create a log sink that routes `stdout` to this dataset for each GCP project that recieves logs (specify these as a list in `LOG_SOURCE_PROJECT_IDS` in `.env`).
-
-The log sinks use a log filter you defined in the `config` to recognize usage logs and direct them to a pre-defined BigQuery dataset.
-
-GCP automatically creates a table within the destination dataset and assigns it a schema based on the schema of the first incoming logs. Modifying the log schema later on is usually also automatically reflected in the BigQuery schema.
-
-If you're combining logs from multiple Mixer instances in different GCP projects, this script is configured to use the same dataset as the destination for all of them. This gives you one consolidated log table for all of your instances.
-
-### 4. Wait a few minutes until you can see that the BigQuery destination table has been populated with logs in the GCP console.
-
-GCP will automatically recognize the schema of the incoming logs. This table now stores all raw, query-level logs written by mixer.
-
-### 5. Then, run `schedule_aggregator_query.sh` to [schedule a query](https://cloud.google.com/bigquery/docs/scheduling-queries#bq) on this BigQuery table. This query aggregates these query-level logs into a single daily log in the `AGGREGATION_TABLE` table you defined in the `config`.
-
-This executes the specified SQL query every 24 hours and writes the query results to the aggregated table. The daily aggregates significantly decrease storage needs. If costs are still a concern, you can also configure a partition expiration on your **query-level** BigQuery table. This allows you to store the sparser daily logs permanently while discarding old query-level logs that have already been accounted for in the daily logs, and is ideal if you plan to use the usage logs for longer-term tracking and don't need query-level granularity. This can be set up by running the following command:
-
-```
+```bash
+source ./tools/usage_log_setup/.env  # or .env.prod for production
 bq update \
---time_partitioning_expiration <integer_in_seconds> \
-${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}.{DESTINATION_TABLE}
+  --time_partitioning_expiration $((RAW_RETENTION_DAYS * 86400)) \
+  --require_partition_filter \
+  "${DESTINATION_PROJECT_ID}:${DESTINATION_DATASET}.${DESTINATION_TABLE}"
 ```
+
+5. **Create the scheduled query:** Run `./tools/usage_log_setup/schedule_aggregator_query.sh` (add `--env <path>` as needed). If `AGGREGATION_TABLE` does not exist yet, the script creates it explicitly with the `daily_logs` schema before creating the BigQuery scheduled query transfer config (BigQuery DTS cannot auto-create the destination table for multi-statement `DELETE` + `INSERT` scripts).
+
+## Updating an Existing Scheduled Query and Backfilling
+
+To render the exact SQL with env values substituted (defaults to `.env` for autopush; pass `--env tools/usage_log_setup/.env.prod` for production):
+
+```bash
+./tools/usage_log_setup/schedule_aggregator_query.sh --print-query
+./tools/usage_log_setup/schedule_aggregator_query.sh --env tools/usage_log_setup/.env.prod --print-query
+```
+
+To update an active scheduled query's SQL in place without altering its service account credentials (replace `<PROJECT_NUMBER>` and `<TRANSFER_CONFIG_ID>` with your target transfer config):
+
+```bash
+PARAMS_JSON=$(jq -n --arg q "$(./tools/usage_log_setup/schedule_aggregator_query.sh --env <ENV_FILE> --print-query)" '{"query": $q}')
+bq update --transfer_config \
+  --params="${PARAMS_JSON}" \
+  projects/<PROJECT_NUMBER>/locations/us/transferConfigs/<TRANSFER_CONFIG_ID>
+```
+
+If the scheduled query is currently paused, add `--no_auto_scheduling` so the update keeps it paused instead of re-enabling automatic scheduling.
+
+To manually re-run a single `America/Los_Angeles` day (passing `08:00:00Z` on the following UTC date processes the previous `America/Los_Angeles` day):
+
+```bash
+bq mk --transfer_run \
+  --run_time=2026-12-02T08:00:00Z \
+  projects/<PROJECT_NUMBER>/locations/us/transferConfigs/<TRANSFER_CONFIG_ID>
+```
+
+Submit at most 3 manual backfill runs at a time. Never bulk-backfill dozens of days in parallel, because concurrent runs share the BigQuery reservation.
