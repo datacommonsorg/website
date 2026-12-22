@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS \`${DESTINATION_PROJECT_ID}.${DESTINATION_DATASET}.${
     >>
   >>
 )
+PARTITION BY DATE(timestamp)
 OPTIONS(
   description = "${AGGREGATION_TABLE_DESCRIPTION}"
 );
@@ -159,6 +160,20 @@ BQ_MK_ARGS=(
 
 if [[ -n "${SERVICE_ACCOUNT_NAME:-}" ]]; then
   BQ_MK_ARGS+=(--service_account_name="${SERVICE_ACCOUNT_NAME}")
+fi
+
+EXISTING_CONFIGS_JSON=$(bq ls --transfer_config \
+  --project_id="${DESTINATION_PROJECT_ID}" \
+  --transfer_location="${LOCATION}" \
+  --format=prettyjson)
+EXISTING_CONFIG=""
+if [[ -n "${EXISTING_CONFIGS_JSON}" ]]; then
+  EXISTING_CONFIG=$(printf '%s\n' "${EXISTING_CONFIGS_JSON}" | jq -r --arg name "${SCHEDULED_QUERY_NAME}" \
+    '[.[] | select(.displayName == $name) | .name][0] // empty')
+fi
+if [[ -n "${EXISTING_CONFIG}" ]]; then
+  echo "Error: Scheduled query '${SCHEDULED_QUERY_NAME}' already exists (${EXISTING_CONFIG}). Use 'bq update --transfer_config' to update it in place." >&2
+  exit 1
 fi
 
 bq mk "${BQ_MK_ARGS[@]}"

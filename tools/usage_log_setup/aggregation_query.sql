@@ -12,10 +12,10 @@
 --   * Provenance enrichment: joins `datcom-store.dc_kg_latest.Provenance` by
 --     `provenance_id` (Spanner) with an `import_name` fallback (Bigtable), and projects
 --     all 9 `facet_detail` fields in exact `daily_logs` column order.
---   * Schema compatibility: reads optional Spanner-omitted fields (`place_types` and
---     `import_name`) via TO_JSON so fresh Spanner-only tables compile cleanly.
---   * Idempotent writes: DELETEs the target window (preserving legacy v1 rows before
---     2025-11-22 05:00:10 UTC) and INSERTs `new_rows` without an explicit transaction.
+--   * Schema compatibility: reads optional backend-specific fields (`place_types`, `import_name`,
+--     and `provenance_id`) via TO_JSON so Spanner-only, Bigtable-only, and hybrid tables compile cleanly.
+--   * Idempotent writes: DELETEs and INSERTs the target window (both guarded by
+--     timestamp > 2025-11-22 05:00:10 UTC to preserve legacy v1 rows) without an explicit transaction.
 
 DECLARE window_end_date DATE DEFAULT DATE(@run_time, "America/Los_Angeles");
 DECLARE window_end TIMESTAMP DEFAULT TIMESTAMP(window_end_date, "America/Los_Angeles");
@@ -92,59 +92,88 @@ CREATE TEMP TABLE new_rows AS
         SourceWithCounts AS T_Base
     ),
 
-    -- Unnests stat vars and facets and resolves source organization names from KG metadata.
+    -- Unnests stat vars and facets, reading optional `import_name` (Bigtable) and
+    -- `provenance_id` (Spanner) from a single TO_JSON(facet.facet) call so Spanner-only,
+    -- Bigtable-only, and hybrid raw tables all compile cleanly.
+    UnnestedFacets AS (
+      SELECT
+        cache_count,
+        feature,
+        query_type,
+        place_types,
+        statVarDCID,
+        timestamp,
+        facet,
+        NULLIF(JSON_VALUE(facet_json, '$.import_name'), '') AS facet_import_name,
+        NULLIF(JSON_VALUE(facet_json, '$.provenance_id'), '') AS facet_provenance_id
+      FROM (
+        SELECT
+          T1.cache_count,
+          T1.feature,
+          T1.query_type,
+          T1.place_types,
+          statVar.stat_var_dcid AS statVarDCID,
+          T1.timestamp,
+          facet,
+          TO_JSON(facet.facet) AS facet_json
+        FROM
+          SourceWithID_Temp AS T1,
+          UNNEST(T1.stat_vars) AS statVar
+        -- Keep LEFT JOIN so zero-facet (no_results) stat vars retain their all-NULL facet_detail
+        -- element inside `stat_vars[].facets`, preserving compatibility with historical rows and Looker.
+        LEFT JOIN UNNEST(statVar.facets) AS facet
+      )
+    ),
+
+    -- Resolves source organization names from KG metadata using two equijoins
+    -- (`provenance_id` for Spanner logs, `import_name` fallback for Bigtable logs).
     -- External users: see https://docs.datacommons.org/bigquery/ for public KG table access.
     UnnestedFacetsWithProvenance AS (
       SELECT
-        T1.cache_count,
-        T1.feature,
-        T1.query_type,
-        T1.place_types,
-        statVar.stat_var_dcid AS statVarDCID,
-        T1.timestamp,
+        U.cache_count,
+        U.feature,
+        U.query_type,
+        U.place_types,
+        U.statVarDCID,
+        U.timestamp,
         STRUCT(
           STRUCT(
-            facet.facet.provenance_url AS provenance_url,
-            facet.facet.measurement_method AS measurement_method,
+            U.facet.facet.provenance_url AS provenance_url,
+            U.facet.facet.measurement_method AS measurement_method,
             COALESCE(
-              NULLIF(JSON_VALUE(TO_JSON(facet.facet), '$.import_name'), ''),
+              U.facet_import_name,
               prov_by_id.name,
               prov_by_name.name,
-              REGEXP_REPLACE(NULLIF(facet.facet.provenance_id, ''), '^dc/base/', '')
+              REGEXP_REPLACE(U.facet_provenance_id, '^dc/base/', '')
             ) AS import_name,
-            facet.facet.unit AS unit,
-            facet.facet.observation_period AS observation_period,
-            facet.facet.scaling_factor AS scaling_factor,
-            facet.facet.is_dc_aggregate AS is_dc_aggregate,
+            U.facet.facet.unit AS unit,
+            U.facet.facet.observation_period AS observation_period,
+            U.facet.facet.scaling_factor AS scaling_factor,
+            U.facet.facet.is_dc_aggregate AS is_dc_aggregate,
             src.name AS provenance_name,
             COALESCE(
-              NULLIF(facet.facet.provenance_id, ''),
+              U.facet_provenance_id,
               prov_by_id.id,
               prov_by_name.id
             ) AS provenance_id
           ) AS facet_detail,
           COALESCE(
-            SAFE.PARSE_DATE('%Y', facet.earliest),
+            SAFE.PARSE_DATE('%Y', U.facet.earliest),
             DATE(window_start, "America/Los_Angeles")
           ) AS earliest,
           COALESCE(
-            SAFE.PARSE_DATE('%Y', facet.latest),
+            SAFE.PARSE_DATE('%Y', U.facet.latest),
             DATE(window_start, "America/Los_Angeles")
           ) AS latest,
-          CAST(COALESCE(facet.num_series, 0) AS FLOAT64) AS num_series
+          CAST(COALESCE(U.facet.num_series, 0) AS FLOAT64) AS num_series
         ) AS facet
       FROM
-        SourceWithID_Temp AS T1,
-        UNNEST(T1.stat_vars) AS statVar
-      -- Keep LEFT JOIN so zero-facet (no_results) stat vars retain their all-NULL facet_detail
-      -- element inside `stat_vars[].facets`, preserving compatibility with historical rows and Looker.
-      LEFT JOIN UNNEST(statVar.facets) AS facet
-      -- Spanner logs populate `provenance_id` while Bigtable logs populate `import_name`.
+        UnnestedFacets AS U
       -- Two equijoins avoid an OR join condition against the Provenance table.
       LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_id
-        ON prov_by_id.id = NULLIF(facet.facet.provenance_id, '')
+        ON prov_by_id.id = U.facet_provenance_id
       LEFT JOIN `datcom-store.dc_kg_latest.Provenance` AS prov_by_name
-        ON prov_by_name.name = NULLIF(JSON_VALUE(TO_JSON(facet.facet), '$.import_name'), '')
+        ON prov_by_name.name = U.facet_import_name
       LEFT JOIN `datcom-store.dc_kg_latest.Source` AS src
         ON src.id = COALESCE(prov_by_id.source, prov_by_name.source)
     ),
@@ -438,12 +467,13 @@ CREATE TEMP TABLE new_rows AS
 ;
 
 -- No explicit transaction: lets concurrent backfill runs queue their DELETEs instead of aborting.
+-- Raw tables enforce 62-day retention; guarding both DELETE and INSERT with the legacy v1 fence
+-- keeps historical re-runs strictly idempotent without touching legacy v1 rows (last v1 window
+-- ended 2025-11-22 ~05:00:10 UTC, inside the 2025-11-21 America/Los_Angeles window).
 DELETE FROM `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{AGGREGATION_TABLE}}`
 WHERE
   timestamp >= window_start
   AND timestamp < window_end
-  -- Never delete legacy v1 rows (last v1 window ended 2025-11-22 ~05:00:10 UTC; its rows have
-  -- timestamps up to 05:00:09, which fall inside the 2025-11-21 America/Los_Angeles window).
   AND timestamp > TIMESTAMP '2025-11-22 05:00:10 UTC';
 
 INSERT INTO `{{DESTINATION_PROJECT_ID}}.{{DESTINATION_DATASET}}.{{AGGREGATION_TABLE}}`
@@ -455,4 +485,6 @@ SELECT
   num_queries,
   stat_vars
 FROM
-  new_rows;
+  new_rows
+WHERE
+  timestamp > TIMESTAMP '2025-11-22 05:00:10 UTC';
