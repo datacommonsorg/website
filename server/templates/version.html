@@ -63,12 +63,12 @@
           </td>
           <td>
             {% if spanner_read_mode == 'EXPIRED_TIMESTAMP_LIVE_FALLBACK' %}
-              Near Live Fallback (expired timestamp: {{spanner_staleness_timestamp or 'unknown'}})
+              Live Fallback (expired timestamp: {{spanner_staleness_timestamp or 'unknown'}})
             {% elif spanner_staleness_timestamp %}
               {# Covers STALE_TIMESTAMP and older Mixers that send a timestamp without spannerReadMode. #}
               Stale: {{spanner_staleness_timestamp}}
             {% elif spanner_read_mode == 'LIVE' %}
-              Near Live
+              Live
             {% else %}
               Not available
             {% endif %}
