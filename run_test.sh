@@ -434,6 +434,7 @@ function help {
   echo "-a              Run all tests"
   echo "-f              Fix lint"
   echo "Env: PY_TEST_COVERAGE=1 makes -p also report coverage"
+  echo "     JS_TEST_COVERAGE=1 makes -c also report coverage"
   exit 1
 }
 

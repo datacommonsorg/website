@@ -119,3 +119,4 @@ server/tests/test_data/webdriver_recordings/
 .coverage
 .coverage.*
 coverage.xml
+static/coverage/
