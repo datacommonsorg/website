@@ -20,7 +20,7 @@ module.exports = {
   testEnvironment: "jest-environment-jsdom",
   // JS_TEST_COVERAGE=1 logs coverage and writes coverage/lcov.info, with paths
   // relative to the repo root.
-  collectCoverage: Boolean(process.env.JS_TEST_COVERAGE),
+  collectCoverage: process.env.JS_TEST_COVERAGE === "1",
   collectCoverageFrom: ["{js,library}/**/*.{js,jsx,ts,tsx}", "!**/*.d.ts"],
   coverageReporters: [
     "text-summary",
