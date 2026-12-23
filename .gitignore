@@ -114,3 +114,8 @@ GEMINI.md
 .gemini/
 # Webdriver recordings (tracked as tar.gz)
 server/tests/test_data/webdriver_recordings/
+
+# Test coverage
+.coverage
+.coverage.*
+coverage.xml
