@@ -167,5 +167,11 @@
     "enabled": true,
     "owner": "pablonoel",
     "description": "Enables cross-document view transitions between DC pages and the same-origin app paths listed in config/base/view_transitions.json. Enable only where those apps are deployed."
+  },
+  {
+    "name": "enable_nlweb_ask",
+    "enabled": true,
+    "owner": "rvguha",
+    "description": "Enables the NLWeb /ask endpoint (server/routes/nlweb), which returns the Explore chart page for a question as NLWeb results."
   }
 ]
