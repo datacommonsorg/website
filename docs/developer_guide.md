@@ -215,6 +215,18 @@ cd static
 npm test . -- -u
 ```
 
+## Test coverage
+
+CI measures Python test coverage (`server/` and `shared/`) on pull requests to `master`, prints it in the build log, and uploads it to [Codacy](https://app.codacy.com/gh/datacommonsorg/website/coverage) (report-only: coverage never fails the build).
+
+To measure coverage locally:
+
+```bash
+PY_TEST_COVERAGE=1 ./run_test.sh -p
+```
+
+This writes `server/coverage.xml`. Set `COVERAGE_BASE_BRANCH=master` to also print coverage of the lines you changed.
+
 ## Deployment
 
 Website is deployed in Kubernetes cluster. A deployment contains the following

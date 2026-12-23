@@ -221,15 +221,48 @@ function run_npm_build () {
   cd ..
 }
 
+# Fetches and runs the shared diff-cover helper on server/coverage.xml.
+function report_py_changed_lines {
+  (
+    local base_url="${SHARED_COVERAGE_SCRIPTS_URL:-https://raw.githubusercontent.com/datacommonsorg/.github/main/scripts}"
+    local script
+    script=$(mktemp)
+    trap 'rm -f "$script"' EXIT
+    curl -fsSL --retry 3 -o "$script" "$base_url/report_changed_lines.sh" \
+      || exit 1
+    uv run --project server --locked --group test bash "$script" server/coverage.xml
+  )
+}
+
 # Run test and check lint for Python code.
+# With PY_TEST_COVERAGE set, also logs coverage of server/ and shared/
+# (written to server/coverage.xml) and of lines changed since
+# COVERAGE_BASE_BRANCH.
 function run_py_test {
   assert_uv
   # Run server pytest.
   export FLASK_ENV=test
   export TOKENIZERS_PARALLELISM=false
+  local server_cov=() shared_cov=()
+  if [[ -n "${PY_TEST_COVERAGE:-}" ]]; then
+    rm -f .coverage .coverage.* server/coverage.xml
+    server_cov=(--cov --cov-config=server/pyproject.toml --cov-report=)
+    shared_cov=(
+      --cov
+      --cov-config=server/pyproject.toml
+      --cov-append
+      --cov-report=term:skip-covered
+      --cov-report=xml:server/coverage.xml
+    )
+  fi
   # Run website server tests
-  uv run --project server --locked --group test python3 -m pytest -n auto server/tests/ -s ${@}
-  uv run --project server --locked --group test python3 -m pytest -n auto shared/tests/ -s ${@}
+  uv run --project server --locked --group test python3 -m pytest -n auto server/tests/ -s "${server_cov[@]}" ${@}
+  uv run --project server --locked --group test python3 -m pytest -n auto shared/tests/ -s "${shared_cov[@]}" ${@}
+
+  if [[ -n "${PY_TEST_COVERAGE:-}" ]]; then
+    report_py_changed_lines \
+      || echo "#### Changed-line coverage not measured (report-only)"
+  fi
 
   (
     # Tests within tools/nl/embeddings
@@ -400,6 +433,7 @@ function help {
   echo "-c              Run client tests"
   echo "-a              Run all tests"
   echo "-f              Fix lint"
+  echo "Env: PY_TEST_COVERAGE=1 makes -p also report coverage"
   exit 1
 }
 
