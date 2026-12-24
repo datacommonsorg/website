@@ -1563,11 +1563,6 @@
         "description": null,
         "dataSources": [
           {
-            "label": "Commercial Buildings Energy Consumption Survey (CBECS)",
-            "url": "https://www.eia.gov/consumption/commercial/",
-            "description": "Energy consumption and expenditures for U.S. commercial buildings, including energy sources across U.S. census regions and divisions."
-          },
-          {
             "label": "Form EIA-860",
             "url": "https://www.eia.gov/electricity/data/eia860/",
             "description": "Survey that collects generator-level data about electric power plants."
