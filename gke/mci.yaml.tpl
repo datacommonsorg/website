@@ -20,6 +20,7 @@ metadata:
   annotations:
     # Populated from ingress.certName in deploy/helm_charts/envs/<ENV>.yaml by
     # gke/update_config_cluster.sh (defaults to dc-website-cert from values.yaml).
+    # networking.gke.io/frontend-config is also injected when ingress.redirectToHttps is true.
     networking.gke.io/pre-shared-certs: dc-website-cert
     networking.gke.io/static-ip: <IP>
 spec:

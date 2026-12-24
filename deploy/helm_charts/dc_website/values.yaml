@@ -67,9 +67,10 @@ ingress:
   # Ingress (pre-shared-cert) and Multi-Cluster Ingress (pre-shared-certs).
   certName: dc-website-cert
   enabled: false
-  # When true, the chart creates a GKE FrontendConfig that configures the
-  # load balancer to return HTTP 301 redirects to HTTPS. This setting applies
-  # only when ingress.enabled is true and ingress.internal is not true.
+  # When true, creates a GKE FrontendConfig that configures the load balancer
+  # to return HTTP 301 redirects to HTTPS. Applies to external single-cluster
+  # Ingresses (when ingress.enabled is true and ingress.internal is not true)
+  # and to MultiClusterIngress via gke/update_config_cluster.sh.
   redirectToHttps: false
 
 # Routing-only map used to render the ingress-config ConfigMap (URL path rules
