@@ -169,11 +169,27 @@ COPY --from=static /workspace/server ./server
 COPY build/cdc_services/run.sh .
 COPY build/cdc_services/update_dcp_flags.py .
 
-# Make script executable.
-RUN chmod +x run.sh
+# Make script executable and configure non-root runtime user.
+# update_dcp_flags.py writes feature flag configs at container startup, and
+# Flask may write to /workspace/.cache when FileSystemCache is used.
+RUN chmod 0755 run.sh \
+    && groupadd --gid 10001 appuser \
+    && useradd --uid 10001 --gid 10001 --no-log-init -M -d /tmp -s /usr/sbin/nologin appuser \
+    && find /workspace ! -type l \( -perm /022 -o ! -perm -444 -o \( -type d ! -perm -111 \) -o \( -perm /111 ! -perm -111 \) \) -exec chmod go-w,a+rX {} + \
+    && mkdir -p /workspace/.cache \
+    && chown -R 10001:10001 \
+        /workspace/deploy/featureflags \
+        /workspace/server/config/feature_flag_configs \
+        /workspace/.cache \
+        /var/log/nginx \
+        /var/lib/nginx
 
 # Add virtual env to the path.
-ENV PATH="/workspace/venv/bin:$PATH"
+ENV PATH="/workspace/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp
+
+USER 10001:10001
 
 # Set the default command to run the script.
 CMD ./run.sh
