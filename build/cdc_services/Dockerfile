@@ -181,8 +181,7 @@ RUN chmod 0755 run.sh \
         /workspace/deploy/featureflags \
         /workspace/server/config/feature_flag_configs \
         /workspace/.cache \
-        /var/log/nginx \
-        /var/lib/nginx
+        /var/log/nginx
 
 # Add virtual env to the path.
 ENV PATH="/workspace/venv/bin:$PATH" \
