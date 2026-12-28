@@ -17,8 +17,41 @@ steps:
   - id: flask_test
     name: python:3.11.3
     entrypoint: /bin/sh
+    # Also writes server/coverage.xml and logs coverage (report-only).
+    env:
+      - PY_TEST_COVERAGE=1
+      - COVERAGE_BASE_BRANCH=$_BASE_BRANCH
+      - COVERAGE_REMOTE=https://github.com/$REPO_FULL_NAME
+      - SHARED_COVERAGE_SCRIPTS_URL=$_SHARED_SCRIPTS_URL
     args:
       - -c
       - |
         pip install uv
         ./run_test.sh -p
+
+  # Uploads server/coverage.xml to Codacy. Report-only: always succeeds, and
+  # skips when there is no token.
+  - id: upload_coverage
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:593.0.0-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        s=$(mktemp) && trap 'rm -f "$$s"' EXIT
+        curl -fsSL --retry 3 -o "$$s" "$_SHARED_SCRIPTS_URL/upload_coverage.sh" \
+          || { echo "Codacy upload skipped: script download failed"; exit 0; }
+        bash "$$s" server/coverage.xml \
+          || echo "Codacy upload failed (report-only)"
+    env:
+      - COMMIT_SHA=$COMMIT_SHA
+      - BRANCH_NAME=$BRANCH_NAME
+      - _BASE_BRANCH=$_BASE_BRANCH
+      - CODACY_DEFAULT_BRANCH=master
+      - CODACY_SECRET_NAME=codacy-project-token-website
+    waitFor: ["flask_test"]
+
+substitutions:
+  _SHARED_SCRIPTS_URL: https://raw.githubusercontent.com/datacommonsorg/.github/main/scripts
+
+options:
+  substitutionOption: "ALLOW_LOOSE"

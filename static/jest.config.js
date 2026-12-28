@@ -1,3 +1,5 @@
+const path = require("path");
+
 module.exports = {
   setupFiles: ["<rootDir>/setup.js"],
   verbose: true,
@@ -16,4 +18,12 @@ module.exports = {
     "^d3$": "<rootDir>/node_modules/d3/dist/d3.min.js",
   },
   testEnvironment: "jest-environment-jsdom",
+  // JS_TEST_COVERAGE=1 logs coverage and writes coverage/lcov.info, with paths
+  // relative to the repo root.
+  collectCoverage: process.env.JS_TEST_COVERAGE === "1",
+  collectCoverageFrom: ["{js,library}/**/*.{js,jsx,ts,tsx}", "!**/*.d.ts"],
+  coverageReporters: [
+    "text-summary",
+    ["lcovonly", { projectRoot: path.resolve(__dirname, "..") }],
+  ],
 };

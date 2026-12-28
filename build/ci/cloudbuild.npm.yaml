@@ -20,6 +20,7 @@ steps:
     env:
       - IS_CLOUD_BUILD=true
       - WIREIT_LOGGER=quiet-ci
+      - JS_TEST_COVERAGE=1
     args:
       - -c
       - |
@@ -38,10 +39,52 @@ steps:
         # Run client tests
         ./run_test.sh -c
 
+  # The node image has no git or Python, so diff-cover runs here. Report-only.
+  - id: changed_lines_coverage
+    name: python:3.11.3
+    entrypoint: bash
+    env:
+      - COVERAGE_BASE_BRANCH=$_BASE_BRANCH
+      - COVERAGE_REMOTE=https://github.com/$REPO_FULL_NAME
+    args:
+      - -c
+      - |
+        s=$(mktemp) && trap 'rm -f "$$s"' EXIT
+        curl -fsSL --retry 3 -o "$$s" "$_SHARED_SCRIPTS_URL/report_changed_lines.sh" \
+          || { echo "Changed-line coverage skipped: script download failed"; exit 0; }
+        pip install -q --disable-pip-version-check diff-cover==11.0.0 \
+          || { echo "Changed-line coverage skipped: diff-cover install failed"; exit 0; }
+        bash "$$s" static/coverage/lcov.info \
+          || echo "Changed-line coverage not measured (report-only)"
+    waitFor: ["client-test"]
+
+  # Uploads static/coverage/lcov.info to Codacy. Report-only: always succeeds,
+  # and skips when there is no token.
+  - id: upload_coverage
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:593.0.0-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        s=$(mktemp) && trap 'rm -f "$$s"' EXIT
+        curl -fsSL --retry 3 -o "$$s" "$_SHARED_SCRIPTS_URL/upload_coverage.sh" \
+          || { echo "Codacy upload skipped: script download failed"; exit 0; }
+        bash "$$s" static/coverage/lcov.info \
+          || echo "Codacy upload failed (report-only)"
+    env:
+      - COMMIT_SHA=$COMMIT_SHA
+      - BRANCH_NAME=$BRANCH_NAME
+      - _BASE_BRANCH=$_BASE_BRANCH
+      - CODACY_DEFAULT_BRANCH=master
+      - CODACY_SECRET_NAME=codacy-project-token-website
+    waitFor: ["client-test"]
+
 substitutions:
   _NODE_VERSION: "latest"
+  _SHARED_SCRIPTS_URL: https://raw.githubusercontent.com/datacommonsorg/.github/main/scripts
 
 options:
   machineType: "N1_HIGHCPU_8"
+  substitutionOption: "ALLOW_LOOSE"
 
 timeout: 600s # 10 minutes

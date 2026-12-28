@@ -59,14 +59,31 @@ lint = [
     "yapf==0.40.2",
 ]
 test = [
+    "diff-cover==11.0.0",
     "parameterized==0.8.1",
     "pytest==9.0.3",
+    "pytest-cov==7.1.0",
     "pytest-flakefinder==1.1.0",
     "pytest-rerunfailures==16.7",
     "pytest-xdist==3.2.1",
     "selenium==4.21.0",
     "webdriver-manager==4.0.0",
 ]
+
+[tool.coverage.run]
+# source_dirs (unlike source) keeps report paths relative to the repo root,
+# which Codacy needs, and still reports files that no test imports.
+source_dirs = ["server", "shared"]
+relative_files = true
+omit = [
+    "*/tests/*",
+    "*_pb2.py",
+    "server/integration_tests/*",
+    "server/webdriver/*",
+]
+
+[tool.coverage.report]
+skip_empty = true
 
 # Explicitly set pypi index as default for Cloud Build
 [[tool.uv.index]]
