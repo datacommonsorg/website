@@ -71,10 +71,13 @@ agentic:
   discover:
     enabled: true
     debugReport: "on"
+    debugReportTables: true
     image:
       tag: ""
     cpu: "1"
-    memory: "1G"
+    # Raised from the 1G default while debugReportTables is enabled because
+    # large cached tables can use hundreds of megabytes during encoding.
+    memory: "2G"
     modelArmorTemplateId: "discover-autopush"
     configGcsDir: "datcom-website-autopush-resources/discover-configs"
     # Environment-wide rolling Gemini token caps (initial starting points, to be re-tuned post-launch):
