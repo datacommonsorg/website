@@ -212,6 +212,13 @@ spec:
             {{- end }}
             - name: DEBUG_REPORT
               value: {{ .Values.agentic.discover.debugReport | quote }}
+            {{- if not (kindIs "bool" .Values.agentic.discover.debugReportTables) }}
+            {{- fail (printf "Invalid agentic.discover.debugReportTables %v: must be a boolean (true or false)" .Values.agentic.discover.debugReportTables) }}
+            {{- end }}
+            {{- if .Values.agentic.discover.debugReportTables }}
+            - name: DEBUG_REPORT_TABLES
+              value: "true"
+            {{- end }}
             - name: ALLOWED_ORIGIN
               value: "https://{{ required "Missing: domain" .Values.domain }}"
             - name: MCP_SERVER_URL
