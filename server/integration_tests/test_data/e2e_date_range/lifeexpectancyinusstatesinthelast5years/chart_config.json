@@ -9,6 +9,37 @@
               {
                 "tiles": [
                   {
+                    "statVarKey": [
+                      "LifeExpectancy_Person"
+                    ],
+                    "title": "Life Expectancy in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "LifeExpectancy_Person"
+                    ],
+                    "title": "Life Expectancy in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "title": "Life Expectancy in States of United States"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
                     "lineTileSpec": {
                       "startDate": "2021"
                     },
@@ -34,6 +65,70 @@
               }
             ],
             "title": "Life Expectancy"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "LifeExpectancy_Person_Female"
+                    ],
+                    "title": "Female Life Expectancy in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "LifeExpectancy_Person_Female"
+                    ],
+                    "title": "Female Life Expectancy in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "description": "Life expectancy at birth indicates the number of years a newborn infant would live if prevailing patterns of mortality at the time of its birth were to stay the same throughout its life. (1) united nations population division. World population prospects: 2019 revision. (2) census reports and other statistical publications from national statistical offices, (3) eurostat: demographic statistics, (4) united nations statistical division. Population and vital statistics report (various years), (5) u.S. Census bureau: international database, and (6) secretariat of the pacific community: statistics and demography programme.",
+            "title": "Female Life Expectancy in States of United States"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "LifeExpectancy_Person_Male"
+                    ],
+                    "title": "Male Life Expectancy in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "LifeExpectancy_Person_Male"
+                    ],
+                    "title": "Male Life Expectancy in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "description": "Life expectancy at birth indicates the number of years a newborn infant would live if prevailing patterns of mortality at the time of its birth were to stay the same throughout its life. (1) united nations population division. World population prospects: 2019 revision. (2) census reports and other statistical publications from national statistical offices, (3) eurostat: demographic statistics, (4) united nations statistical division. Population and vital statistics report (various years), (5) u.S. Census bureau: international database, and (6) secretariat of the pacific community: statistics and demography programme.",
+            "title": "Male Life Expectancy in States of United States"
           },
           {
             "columns": [
@@ -96,7 +191,7 @@
                       "startDate": "2021"
                     },
                     "statVarKey": [
-                      "Count_Death_4486658077301201845"
+                      "Count_Death_10899698974849786843"
                     ],
                     "title": "Number of Deaths in United States",
                     "type": "LINE"
@@ -214,6 +309,70 @@
               }
             ],
             "title": "Causes of Death"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "Count_Death_Female"
+                    ],
+                    "title": "Count of Mortality Event: Female in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "Count_Death_Female"
+                    ],
+                    "title": "Count of Mortality Event: Female in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Count of Mortality Event: Female in States of United States"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "lineTileSpec": {
+                      "startDate": "2021"
+                    },
+                    "statVarKey": [
+                      "Count_Death_Female_10899698974849786843"
+                    ],
+                    "title": "Count of Mortality Event: Female in United States",
+                    "type": "LINE"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "description": "Count of Mortality Event: Female in United States",
+                    "statVarKey": [
+                      "Count_Death_Female"
+                    ],
+                    "title": "Count of Mortality Event: Female in United States",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Count of Mortality Event: Female"
           },
           {
             "columns": [
@@ -801,68 +960,6 @@
               }
             ],
             "title": "Median Age of Men Born in the United States"
-          },
-          {
-            "columns": [
-              {
-                "tiles": [
-                  {
-                    "statVarKey": [
-                      "Median_Age_Person_Native"
-                    ],
-                    "title": "Median Age of Person: USC Native in States of United States (${date})",
-                    "type": "MAP"
-                  }
-                ]
-              },
-              {
-                "tiles": [
-                  {
-                    "rankingTileSpec": {
-                      "rankingCount": 5,
-                      "showHighestLowest": true
-                    },
-                    "statVarKey": [
-                      "Median_Age_Person_Native"
-                    ],
-                    "title": "Median Age of Person: USC Native in States of United States (${date})",
-                    "type": "RANKING"
-                  }
-                ]
-              }
-            ],
-            "title": "Median Age of Person: USC Native in States of United States"
-          },
-          {
-            "columns": [
-              {
-                "tiles": [
-                  {
-                    "lineTileSpec": {
-                      "startDate": "2021"
-                    },
-                    "statVarKey": [
-                      "Median_Age_Person_Native_5861401611713998024"
-                    ],
-                    "title": "Median Age of Person: USC Native in United States",
-                    "type": "LINE"
-                  }
-                ]
-              },
-              {
-                "tiles": [
-                  {
-                    "description": "Median Age of Person: USC Native in United States",
-                    "statVarKey": [
-                      "Median_Age_Person_Native"
-                    ],
-                    "title": "Median Age of Person: USC Native in United States",
-                    "type": "HIGHLIGHT"
-                  }
-                ]
-              }
-            ],
-            "title": "Median Age of Person: USC Native"
           }
         ],
         "statVarSpec": {
@@ -879,8 +976,8 @@
             "name": "Number of Deaths",
             "statVar": "Count_Death"
           },
-          "Count_Death_4486658077301201845": {
-            "facetId": "4486658077301201845",
+          "Count_Death_10899698974849786843": {
+            "facetId": "10899698974849786843",
             "name": "Number of Deaths",
             "statVar": "Count_Death"
           },
@@ -952,6 +1049,15 @@
           "Count_Death_DiseasesOfTheCirculatorySystem_multiple_place_bar_block": {
             "name": "Deaths From Diseases of the Circulatory System",
             "statVar": "Count_Death_DiseasesOfTheCirculatorySystem"
+          },
+          "Count_Death_Female": {
+            "name": "Count Of Mortality Event: Female",
+            "statVar": "Count_Death_Female"
+          },
+          "Count_Death_Female_10899698974849786843": {
+            "facetId": "10899698974849786843",
+            "name": "Count Of Mortality Event: Female",
+            "statVar": "Count_Death_Female"
           },
           "Count_Death_IntentionalSelfHarm_AsFractionOf_Count_Person_multiple_place_bar_block": {
             "name": "Suicide Mortality Rate",
@@ -1027,10 +1133,18 @@
             "name": "Life Expectancy",
             "statVar": "LifeExpectancy_Person"
           },
+          "LifeExpectancy_Person_Female": {
+            "name": "Female Life Expectancy",
+            "statVar": "LifeExpectancy_Person_Female"
+          },
           "LifeExpectancy_Person_Female_9841531598146992798": {
             "facetId": "9841531598146992798",
             "name": "Female Life Expectancy",
             "statVar": "LifeExpectancy_Person_Female"
+          },
+          "LifeExpectancy_Person_Male": {
+            "name": "Male Life Expectancy",
+            "statVar": "LifeExpectancy_Person_Male"
           },
           "LifeExpectancy_Person_Male_9841531598146992798": {
             "facetId": "9841531598146992798",
@@ -1076,15 +1190,6 @@
             "facetId": "5861401611713998024",
             "name": "Median Age of Men Born in the United States",
             "statVar": "Median_Age_Person_Male_Native"
-          },
-          "Median_Age_Person_Native": {
-            "name": "Median Age Of Person: USC Native",
-            "statVar": "Median_Age_Person_Native"
-          },
-          "Median_Age_Person_Native_5861401611713998024": {
-            "facetId": "5861401611713998024",
-            "name": "Median Age Of Person: USC Native",
-            "statVar": "Median_Age_Person_Native"
           },
           "sdg/SH_DYN_IMRT.AGE--Y0__SEX--F_13678236933566447286": {
             "facetId": "13678236933566447286",
@@ -1517,6 +1622,18 @@
           "Count_MortalityEvent_ICD10/Q00-Q99_AsAFractionOf_Count_Person",
           "Count_MortalityEvent_ICD10/R00-R99_AsAFractionOf_Count_Person",
           "Count_MortalityEvent_Suicide_AsAFractionOf_Count_Person"
+        ]
+      },
+      "Count_Death_Female": {
+        "causeOfDeath": [
+          "Count_Death_AbnormalNotClassfied_Female",
+          "Count_Death_CertainConditionsOriginatingInThePerinatalPeriod_Female",
+          "Count_Death_CertainInfectiousParasiticDiseases_Female",
+          "Count_Death_CongenitalMalformationsDeformationsChromosomalAbnormalities_Female",
+          "Count_Death_DiseasesOfBloodAndBloodFormingOrgansAndImmuneDisorders_Female",
+          "Count_Death_DiseasesOfTheCirculatorySystem_Female",
+          "Count_Death_Neoplasms_Female",
+          "Count_MortalityEvent_Assault(Homicide)_Female"
         ]
       },
       "Count_Death_Upto1Years": {
