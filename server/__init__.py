@@ -210,6 +210,9 @@ def register_routes_common(app):
   from server.routes.explore import api as explore_api
   app.register_blueprint(explore_api.bp)
 
+  from server.routes.nlweb import api as nlweb_api
+  app.register_blueprint(nlweb_api.bp)
+
   from server.routes.shared_api import choropleth as shared_choropleth
   app.register_blueprint(shared_choropleth.bp)
 
