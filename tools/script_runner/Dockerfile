@@ -27,7 +27,7 @@ COPY scripts /workspace/scripts
 COPY deploy/helm_charts/envs /workspace/deploy/helm_charts/envs
 COPY gke/endpoints.yaml.tpl /workspace/gke/endpoints.yaml.tpl
 COPY mixer/deploy/helm_charts/envs /workspace/mixer/deploy/helm_charts/envs
-COPY mixer/esp/endpoints.yaml.tmpl /workspace/mixer/esp/endpoints.yaml.tmpl
+COPY mixer/esp /workspace/mixer/esp
 COPY build/ci/cloudbuild.update_nl_goldens.yaml /workspace/build/ci/cloudbuild.update_nl_goldens.yaml
 
 # Make all shell scripts executable.

@@ -47,6 +47,19 @@ if [ ! -f "$HELM_VALUES_FILE" ]; then
     exit 1
 fi
 
+USE_HTTP_ROUTING="false"
+if [[ "$DEPLOYMENT" == "mixer" ]]; then
+  USE_HTTP_ROUTING=$(yq eval '.esp.use_http_routing // false' "$HELM_VALUES_FILE")
+  if [[ "$USE_HTTP_ROUTING" == "true" ]]; then
+    ENDPOINTS_TEMPLATE_FILE="$ROOT/mixer/esp/endpoints_http.yaml.tmpl"
+  fi
+fi
+
+if [ ! -f "$ENDPOINTS_TEMPLATE_FILE" ]; then
+    echo "Could not find endpoints template file: $ENDPOINTS_TEMPLATE_FILE"
+    exit 1
+fi
+
 PROJECT_ID=$(yq eval '.project' $HELM_VALUES_FILE)
 if [[ $PROJECT_ID == "null" ]]; then
     # Fallback for website env files that don't have project defined at the top level
@@ -73,6 +86,7 @@ fi
 echo "Project ID: $PROJECT_ID"
 echo "ESP Service Name: $ESP_SERVICE_NAME"
 echo "Mixer Hash: $MIXER_HASH"
+echo "Endpoints Template: $ENDPOINTS_TEMPLATE_FILE"
 
 # Deploy Cloud Endpoints
 export SERVICE_NAME=$ESP_SERVICE_NAME
@@ -85,10 +99,10 @@ if [[ "$DEPLOYMENT" == "mixer" ]]; then
   yq eval -i '.endpoints[0].target = env(IP)' endpoints.yaml
   yq eval -i '.endpoints[0].name = env(SERVICE_NAME)' endpoints.yaml
 
-  # Check for V2Resolve override
+  # Check for V2Resolve override (legacy gRPC template only)
   # TODO(/v2/resolve cleanup): Delete once /v2/resolve always requires an api key.
   V2_RESOLVE_ALLOW_UNREGISTERED=$(yq eval '.esp.v2_resolve_allow_unregistered' $HELM_VALUES_FILE)
-  if [[ "$V2_RESOLVE_ALLOW_UNREGISTERED" == "false" ]]; then
+  if [[ "$USE_HTTP_ROUTING" != "true" && "$V2_RESOLVE_ALLOW_UNREGISTERED" == "false" ]]; then
     echo "Overriding allow_unregistered_calls to false for datacommons.Mixer.V2Resolve"
     yq eval -i '(.usage.rules[] | select(.selector == "datacommons.Mixer.V2Resolve").allow_unregistered_calls) = false' endpoints.yaml
   fi
