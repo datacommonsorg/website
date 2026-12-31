@@ -77,6 +77,68 @@
                       "startDate": "2025"
                     },
                     "statVarKey": [
+                      "Count_Person_PerArea_7241373172604612660"
+                    ],
+                    "title": "Population Density in United States",
+                    "type": "LINE"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "description": "Population Density in United States",
+                    "statVarKey": [
+                      "Count_Person_PerArea"
+                    ],
+                    "title": "Population Density in United States",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "title": "Population Density"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "Count_Person_PerArea"
+                    ],
+                    "title": "Population Density in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "Count_Person_PerArea"
+                    ],
+                    "title": "Population Density in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "title": "Population Density in States of United States"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "lineTileSpec": {
+                      "startDate": "2025"
+                    },
+                    "statVarKey": [
                       "GrowthRate_Count_Person_18369491376878146239"
                     ],
                     "title": "Rate of Population Growth in United States",
@@ -816,6 +878,70 @@
             ],
             "denom": "Count_Person",
             "title": "Total Number of People Residing in Households"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "lineTileSpec": {
+                      "startDate": "2025"
+                    },
+                    "statVarKey": [
+                      "Count_Death_10899698974849786843"
+                    ],
+                    "title": "Number of Deaths in United States",
+                    "type": "LINE"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "description": "Number of Deaths in United States",
+                    "statVarKey": [
+                      "Count_Death"
+                    ],
+                    "title": "Number of Deaths in United States",
+                    "type": "HIGHLIGHT"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Number of Deaths"
+          },
+          {
+            "columns": [
+              {
+                "tiles": [
+                  {
+                    "statVarKey": [
+                      "Count_Death"
+                    ],
+                    "title": "Number of Deaths in States of United States (${date})",
+                    "type": "MAP"
+                  }
+                ]
+              },
+              {
+                "tiles": [
+                  {
+                    "rankingTileSpec": {
+                      "rankingCount": 5,
+                      "showHighestLowest": true
+                    },
+                    "statVarKey": [
+                      "Count_Death"
+                    ],
+                    "title": "Number of Deaths in States of United States (${date})",
+                    "type": "RANKING"
+                  }
+                ]
+              }
+            ],
+            "denom": "Count_Person",
+            "title": "Number of Deaths in States of United States"
           }
         ],
         "statVarSpec": {
@@ -827,6 +953,15 @@
             "facetId": "1690164952047910888",
             "name": "Total number of reported live births",
             "statVar": "Count_BirthEvent_LiveBirth"
+          },
+          "Count_Death": {
+            "name": "Number of Deaths",
+            "statVar": "Count_Death"
+          },
+          "Count_Death_10899698974849786843": {
+            "facetId": "10899698974849786843",
+            "name": "Number of Deaths",
+            "statVar": "Count_Death"
           },
           "Count_Person": {
             "name": "Population",
@@ -1015,6 +1150,15 @@
           "Count_Person_NotHispanicOrLatino_WhiteAloneOrInCombinationWithOneOrMoreOtherRaces_multiple_place_bar_block": {
             "name": "Non Hispanic White Population, Monoracial/Multiracial",
             "statVar": "Count_Person_NotHispanicOrLatino_WhiteAloneOrInCombinationWithOneOrMoreOtherRaces"
+          },
+          "Count_Person_PerArea": {
+            "name": "Population Density",
+            "statVar": "Count_Person_PerArea"
+          },
+          "Count_Person_PerArea_7241373172604612660": {
+            "facetId": "7241373172604612660",
+            "name": "Population Density",
+            "statVar": "Count_Person_PerArea"
           },
           "Count_Person_ResidesInHousehold": {
             "name": "Total number of people residing in households",

@@ -202,11 +202,11 @@
               {
                 "tiles": [
                   {
-                    "placeDcidOverride": "country/MLI",
+                    "placeDcidOverride": "country/BEN",
                     "statVarKey": [
                       "Amount_EconomicActivity_GrossDomesticProduction_Nominal_growth_pct"
                     ],
-                    "title": "Mali",
+                    "title": "Benin",
                     "type": "LINE"
                   }
                 ]
@@ -214,11 +214,11 @@
               {
                 "tiles": [
                   {
-                    "placeDcidOverride": "country/BEN",
+                    "placeDcidOverride": "country/MLI",
                     "statVarKey": [
                       "Amount_EconomicActivity_GrossDomesticProduction_Nominal_growth_pct"
                     ],
-                    "title": "Benin",
+                    "title": "Mali",
                     "type": "LINE"
                   }
                 ]
