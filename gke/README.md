@@ -238,6 +238,8 @@ where `<ENV>` refers to the name of the instance and `<REGION>` is the region of
 
 > **Cloud Armor & SSL cert note:** `update_config_cluster.sh` also honors `website.securityPolicy`, `agentic.securityPolicy`, and `ingress.certName` (single cert or comma-separated list for `pre-shared-certs`) from `deploy/helm_charts/envs/<ENV>.yaml` to stay in sync with `single_cluster.yaml`. Before applying, it verifies each configured global `CLOUD_ARMOR` policy and global SSL certificate exists in GCP and fails fast if applying would strip a live `BackendConfig` `spec.securityPolicy.name` or change live `website-mci` `pre-shared-certs` (unless `--force-cert-change` is set).
 
+> **HTTPS redirect note:** When `ingress.redirectToHttps` is `true` in `deploy/helm_charts/envs/<ENV>.yaml`, `update_config_cluster.sh` applies `frontendconfig.yaml` (`FrontendConfig/frontendconfig` in namespace `website`, HTTP 301 `MOVED_PERMANENTLY_DEFAULT`) before `mci.yaml` and sets `networking.gke.io/frontend-config: frontendconfig` on `website-mci`. To roll back, set `ingress.redirectToHttps: false` and re-run `update_config_cluster.sh` to remove the annotation first; only delete `FrontendConfig/frontendconfig` after the HTTP proxy switches back to the main URL map.
+
 ## Add a cron testing job
 
 Note: By default, the added cron testing job will run every 4 hours. If you want the job to run on a different schedule, update the `schedule` field in [cron_testing_job.yaml.tpl](./cron_testing_job.yaml.tpl) before setting up the job. Specific test suites (Sanity, Adversarial) can be controlled via `enableSanity` and `enableAdversarial` under `cronTesting` in the environment Helm charts.
