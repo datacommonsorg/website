@@ -300,11 +300,6 @@ categories {
           event_type_key: "wetbulb"
         }
       }
-      # tiles {
-      #   type: HISTOGRAM
-      #   title: "Total area affected by wet bulb events last year"
-      #   stat_var_key: "wetbulb_area"
-      # }
     }
     columns {
       tiles {
@@ -318,21 +313,6 @@ categories {
           ranking_count: 20
         }
       }
-    }
-  }
-
-  stat_var_spec {
-    key: "wetbulb_count"
-    value {
-      stat_var: "Count_WetBulbTemperatureEvent"
-      name: "Count of wet bulb temperature events"
-    }
-  }
-  stat_var_spec {
-    key: "wetbulb_area"
-    value {
-      stat_var: "Area_WetBulbTemperatureEvent"
-      name: "Area affected by wet bulb temperature events"
     }
   }
 }
